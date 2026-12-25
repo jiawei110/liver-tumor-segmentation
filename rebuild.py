@@ -5,9 +5,10 @@ Trains on cases 103-130, validates on 86 and 90, tests on the other 92 cases of 
 python rebuild.py prepare --lits LITS17      images and labels for YOLOv8, regression for adaptive thresholding
 python rebuild.py train                      YOLOv8
 python rebuild.py predict                    YOLOv8 predictions for the test cases
-python rebuild.py score --lits LITS17        adaptive thresholding, YOLOv8 and their fusion
+(train Mask R-CNN with rebuild_maskrcnn.py)
+python rebuild.py score --lits LITS17        adaptive thresholding, YOLOv8, Mask R-CNN and their fusion
 
-"score" also works alone: it then uses the regression and predictions in data/rebuild.
+"score" also works alone: it then uses the regression and the predictions in data/rebuild.
 """
 import argparse
 import csv
@@ -55,7 +56,7 @@ def prepare_case(case, root, out):
     cv2.setNumThreads(1)
     volume, seg = lits.open_case(root, case)
     split = "train" if case in TRAIN else "val" if case in VAL else "test"
-    for kind in ("images", "labels"):
+    for kind in ("images", "labels", "masks"):
         (out / kind / split).mkdir(parents=True, exist_ok=True)
     points = {}
     for z, _, x, y in lits.load_lesions("8to2" if split == "train" else "2to8")[case]:
@@ -66,6 +67,7 @@ def prepare_case(case, root, out):
         name = f"{case}_{z + 1}"
         cv2.imwrite(str(out / "images" / split / f"{name}.png"), yolo_image(ct, labels))
         (out / "labels" / split / f"{name}.txt").write_text(yolo_label(labels))
+        cv2.imwrite(str(out / "masks" / split / f"{name}.png"), (labels[::-1] == 2).astype(np.uint8) * 255)
         for x, y in points.get(int(z), []) if split == "train" else []:
             hu = ct[lits.component_at(labels == 2, x, y)]
             if len(hu) >= lits.MIN_LESION_PIXELS:
@@ -115,17 +117,28 @@ def predict(args):
                     archive.writestr(f"{path.stem}.txt", text)
 
 
-def fuse(adaptive, yolo):
-    """The report's rule. Its third choice, Mask R-CNN, is not rebuilt yet, so adaptive stands in for it."""
-    if adaptive.sum() <= LARGE:
-        return adaptive, "adaptive"
-    return (yolo, "yolo") if yolo.any() else (adaptive, "mask_rcnn_missing")
+def fuse(adaptive, yolo, maskrcnn):
+    """The report's rule: adaptive; if that is large, YOLOv8, then Mask R-CNN, then adaptive again."""
+    if adaptive.sum() > LARGE:
+        if yolo.any():
+            return yolo, "yolo"
+        if maskrcnn.any():
+            return maskrcnn, "maskrcnn"
+    return adaptive, "adaptive"
 
 
-def score_case(case, root, labels_zip, model):
+def maskrcnn_mask(archive, case, z, nodule):
+    try:
+        data = archive.read(f"{case}_{z}_{nodule}.png")
+    except KeyError:  # nothing detected
+        return np.zeros((512, 512), bool)
+    return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE) > 0
+
+
+def score_case(case, root, labels_zip, masks_zip, model):
     cv2.setNumThreads(1)
     volume, seg = lits.open_case(root, case)
-    archive = zipfile.ZipFile(labels_zip)
+    archive, masks = zipfile.ZipFile(labels_zip), zipfile.ZipFile(masks_zip)
     rows, current = [], None
     for z, nodule, x, y in sorted(lits.load_lesions("2to8")[case]):
         if z != current:
@@ -137,9 +150,10 @@ def score_case(case, root, labels_zip, model):
         original = click.adaptive(ct, labels, x, y, True)
         adaptive = click.adaptive(ct, labels, x, y, True, model)
         yolo = lits.component_at(outlines, x, y)
-        fused, source = fuse(adaptive, yolo)
+        maskrcnn = maskrcnn_mask(masks, case, z, nodule)
+        fused, source = fuse(adaptive, yolo, maskrcnn)
         rows.append([case, z, nodule, int(truth.sum()), int(adaptive.sum()), source]
-                    + [v for m in (original, adaptive, yolo, fused) for v in lits.scores(truth, m)])
+                    + [v for m in (original, adaptive, yolo, maskrcnn, fused) for v in lits.scores(truth, m)])
     return rows
 
 
@@ -151,10 +165,11 @@ def built(args, name):
 def score(args):
     args.out.mkdir(parents=True, exist_ok=True)
     model = json.loads(built(args, "regression.json").read_text())
-    job = partial(score_case, root=args.lits, labels_zip=built(args, f"yolo_seed{args.seed}.zip"), model=model)
+    job = partial(score_case, root=args.lits, labels_zip=built(args, f"yolo_seed{args.seed}.zip"),
+                  masks_zip=built(args, f"maskrcnn_seed{args.seed}.zip"), model=model)
     with ProcessPoolExecutor(args.workers) as pool:
         rows = [r for part in pool.map(job, TEST) for r in part]
-    methods = ["adaptive_original_coefficients", "adaptive", "yolo", "fusion"]
+    methods = ["adaptive_original_coefficients", "adaptive", "yolo", "maskrcnn", "fusion"]
     with open(args.out / f"scores_seed{args.seed}.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["case", "slice", "nodule_no", "pixels", "adaptive_pixels", "source"]

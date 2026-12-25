@@ -50,22 +50,29 @@ Precision 0.724, recall 0.742, dice 0.629. The report gives no separate score fo
 
 ## Rebuild from the report (December 2026)
 
-The files behind the fusion result are lost, so we are rebuilding that part from the description in the report. **These are new results, not the original ones.**
+The files behind the fusion result are lost, so we rebuilt that part from the description in the report. **These are new results, not the original ones.**
 
 Trained on cases 103-130, validated on 86 and 90, tested on the other 92 cases of 0-102 (9,298 lesions):
 
 | Method | Precision | Recall | F-measure | Dice | F-measure in the report |
 |---|---|---|---|---|---|
-| **Fusion, without Mask R-CNN** | 0.668 | 0.775 | 0.718 | 0.617 | 0.726 (with Mask R-CNN) |
+| **Fusion of the three methods** | 0.711 | 0.749 | 0.729 | 0.641 | 0.726 |
 | Adaptive thresholding | 0.658 | 0.770 | 0.710 | 0.599 | not given |
 | YOLOv8 | 0.440 | 0.563 | 0.494 | 0.465 | 0.53 |
+| **Click-anchored Mask R-CNN** | 0.746 | 0.766 | 0.756 | 0.679 | not given |
 | U-Net, original weights, same 92 cases | 0.463 | 0.651 | 0.541 | 0.491 | 0.54 |
 
-- **Fusion rule, from the report.** Start from adaptive thresholding. If its result is larger than 1,000 pixels, use YOLOv8. If YOLOv8 finds nothing at the clicked point, use Mask R-CNN.
-- **Mask R-CNN is not rebuilt yet.** It is needed for 823 of the 9,298 lesions. The adaptive result is used there for now. Depending on how well Mask R-CNN does on them, the F-measure of the full fusion can be anywhere from 0.673 to 0.761.
-- **Most of the score comes from adaptive thresholding.** YOLOv8 adds 0.008 to its F-measure.
-- **Not in the report.** The regression was fitted again on cases 103-130, because the original coefficients appear to come from cases 0-102, which are the test cases here. The YOLOv8 settings and the two validation cases come from another surviving experiment of the project. YOLOv8 was trained once, with one random seed. No setting was changed after seeing the test scores.
+- **The rebuilt fusion comes close to the report**, and it is well above YOLOv8 and U-Net, as the report says.
+- **The rebuilt Mask R-CNN alone is better than the fusion**, by 0.027 in F-measure (95% interval 0.019 to 0.035, resampling cases). The report does not give a score for Mask R-CNN alone, so we cannot tell whether this was also true of the original.
+- **Fusion rule, from the report.** Start from adaptive thresholding. If its result is larger than 1,000 pixels, use YOLOv8. If YOLOv8 finds nothing at the clicked point, use Mask R-CNN. This picks adaptive thresholding for 6,257 lesions, YOLOv8 for 2,220 and Mask R-CNN for 821.
 - **Help from the ground truth.** As in the original evaluation, the liver outline and the clicked point come from the LiTS17 labels.
+
+What the report does not say, and what we did:
+
+- **Adaptive thresholding.** The regression was fitted again on cases 103-130, because the original coefficients appear to come from cases 0-102, which are the test cases here.
+- **YOLOv8.** The settings and the two validation cases come from another surviving experiment of the project.
+- **Mask R-CNN.** Rewritten in PyTorch with a ResNet-50 that starts from public COCO weights. Boxes start only from the 3 x 3 grid cells around the click, as in a surviving script of the project. The report scores each pixel as p = m * d (number of predictions that cover it, times its distance to the click) and gives no threshold. Taken literally this favours far pixels, so here d falls from 1 at the click to 0 at the farthest predicted pixel. The validation cases chose the use of d, the threshold (a quarter of the predictions) and the overlap limit (0.99; the report removes boxes above 0.7).
+- Each network was trained once, with one random seed. No setting was changed after seeing the test scores.
 
 ## Lost files
 
@@ -73,14 +80,14 @@ These parts of the project cannot be recovered.
 
 | Lost | Rebuild |
 |---|---|
-| Fusion program, and its scores per lesion | done, without Mask R-CNN |
+| Fusion program, and its scores per lesion | done |
 | Regression and HU values of adaptive thresholding for the 20% training split | done |
 | YOLOv8 weights and predictions, 20% training split | done |
-| Mask R-CNN weights for the 20% training split, and its score threshold | not started |
+| Mask R-CNN weights for the 20% training split, and its score threshold | done |
 | YOLOv8 weights, 80% training split (the saved predictions are here) | not started |
 | Source code of the final website | not started |
 
-Some Mask R-CNN weights and code survive, but which training split they belong to is not confirmed, so they are not included.
+Some original Mask R-CNN weights survive. Their training notebook used cases up to 113, which include all test cases of the 20% setting, so they were not used.
 
 ## What is in this repository
 
@@ -89,12 +96,13 @@ Some Mask R-CNN weights and code survive, but which training split they belong t
 | `evaluate.py` | scores of one trained U-Net type network |
 | `evaluate_click.py` | scores of adaptive thresholding and YOLOv8 |
 | `train.py` | train one U-Net type network |
-| `rebuild.py` | the rebuild of adaptive thresholding, YOLOv8 and their fusion |
+| `rebuild.py` | rebuild of adaptive thresholding, YOLOv8 and the fusion |
+| `rebuild_maskrcnn.py` | rebuild of the click-anchored Mask R-CNN |
 | `models.py`, `lits.py` | networks; data loading, preprocessing and metrics |
 | `data/lesions_test.csv`, `data/lesions_train.csv` | lesion centre points (the "click" of the doctor), made from the LiTS17 labels |
 | `data/lesions_adaptive_test.csv` | the points used for adaptive thresholding |
 | `data/yolo_8to2_labels.zip` | YOLOv8 predictions for cases 103-130 |
-| `data/rebuild/` | regression and YOLOv8 predictions of the rebuild |
+| `data/rebuild/` | regression, merging rule and predictions of the rebuild |
 | `data/runs.json` | weight file, settings and reported scores of every run |
 
 ## Reproduce the scores
@@ -120,7 +128,17 @@ python evaluate.py --lits /path/to/LITS17 --weights /path/to/weights --run unet_
 python rebuild.py score --lits /path/to/LITS17
 ```
 
-To train it yourself, also run `pip install ultralytics==8.2.90`, then the steps `prepare`, `train`, `predict` and `score` of `rebuild.py`.
+To train it yourself, first run `pip install ultralytics==8.2.90`, which also installs PyTorch. Then run:
+
+```
+python rebuild.py prepare --lits /path/to/LITS17
+python rebuild.py train
+python rebuild.py predict
+python rebuild_maskrcnn.py train
+python rebuild_maskrcnn.py select
+python rebuild_maskrcnn.py predict
+python rebuild.py score --lits /path/to/LITS17
+```
 
 "8to2" trains on cases 0-102 and tests on 103-130. "2to8" is the reverse. The input is cropped with the ground-truth liver, and a prediction counts only if it is connected to the lesion's centre point.
 
