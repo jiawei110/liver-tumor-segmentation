@@ -1,0 +1,375 @@
+{
+ "unet_8to2_e100": {
+  "model": "unet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "unet_20240711/unet_model/unet_8to2_20240717_e100_b10.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.5344,
+    "precision": 0.5362,
+    "recall": 0.6299
+   },
+   {
+    "threshold": 0.2,
+    "dice": 0.5267,
+    "precision": 0.55,
+    "recall": 0.5861
+   },
+   {
+    "threshold": 0.3,
+    "dice": 0.517,
+    "precision": 0.5587,
+    "recall": 0.5538
+   }
+  ]
+ },
+ "unet_2to8_e100": {
+  "model": "unet",
+  "mode": "2to8",
+  "target": "tumor",
+  "weights": "unet_20240711/unet_model/unet_2to8_20240711_e100_b8.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.4909,
+    "precision": 0.4627,
+    "recall": 0.6496
+   }
+  ]
+ },
+ "resunet_8to2_e75": {
+  "model": "resunet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "resunet_20240713/resunet_model/resunet_8to2_20240718_e75_b9_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.5307,
+    "precision": 0.516,
+    "recall": 0.6467
+   },
+   {
+    "threshold": 0.2,
+    "dice": 0.5268,
+    "precision": 0.538,
+    "recall": 0.5954
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.4943,
+    "precision": 0.5615,
+    "recall": 0.4961
+   }
+  ]
+ },
+ "resunet_8to2_e50": {
+  "model": "resunet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "resunet_20240713/resunet_model/resunet_8to2_20240718_e50_b9_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.492,
+    "precision": 0.5555,
+    "recall": 0.5002
+   }
+  ]
+ },
+ "resunet_2to8_e100": {
+  "model": "resunet",
+  "mode": "2to8",
+  "target": "tumor",
+  "weights": "resunet_20240713/resunet_model/resunet_2to8_20240713_e100_b8_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.492,
+    "precision": 0.519,
+    "recall": 0.5411
+   }
+  ],
+  "skip_cases": [
+   90
+  ]
+ },
+ "unetpp_8to2_e20": {
+  "model": "unetpp",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "unetpp_20240713/unetpp_model/unetpp_8to2_20240719_e20_b3_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.4787,
+    "precision": 0.4951,
+    "recall": 0.5268
+   },
+   {
+    "threshold": 0.2,
+    "dice": 0.4714,
+    "precision": 0.5119,
+    "recall": 0.4885
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.4384,
+    "precision": 0.5278,
+    "recall": 0.4133
+   },
+   {
+    "threshold": 0.7,
+    "dice": 0.4083,
+    "precision": 0.526,
+    "recall": 0.3666
+   }
+  ]
+ },
+ "unetpp_2to8_e100": {
+  "model": "unetpp",
+  "mode": "2to8",
+  "target": "tumor",
+  "weights": "unetpp_20240713/unetpp_model/unetpp_2to8_20240713_e100_b2_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.4592,
+    "precision": 0.4748,
+    "recall": 0.5172
+   },
+   {
+    "threshold": 0.2,
+    "dice": 0.4489,
+    "precision": 0.4805,
+    "recall": 0.4842
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.4194,
+    "precision": 0.4847,
+    "recall": 0.4199
+   },
+   {
+    "threshold": 0.7,
+    "dice": 0.395,
+    "precision": 0.4795,
+    "recall": 0.3791
+   }
+  ]
+ },
+ "seresunet_8to2_e85": {
+  "model": "seresunet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/tumor_seresunet-COLAB_8to2_20240720_e85_b6_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.4198,
+    "precision": 0.4188,
+    "recall": 0.4969
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.385,
+    "precision": 0.4318,
+    "recall": 0.3954
+   }
+  ]
+ },
+ "seresunet_8to2_e50": {
+  "model": "seresunet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/tumor_seresunet-COLAB_8to2_20240809_e50_b4_earlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.2,
+    "dice": 0.473,
+    "precision": 0.5131,
+    "recall": 0.5018
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.4315,
+    "precision": 0.5115,
+    "recall": 0.4208
+   }
+  ]
+ },
+ "seresunet_8to2_e50_val": {
+  "model": "seresunet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/tumor_seresunet-COLAB_8to2_20240809_e50_b4_earlystop_val.h5",
+  "reported": [
+   {
+    "threshold": 0.2,
+    "dice": 0.4856,
+    "precision": 0.4887,
+    "recall": 0.5715
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.4677,
+    "precision": 0.5085,
+    "recall": 0.4949
+   }
+  ]
+ },
+ "seresunet_2to8_e70": {
+  "model": "seresunet",
+  "mode": "2to8",
+  "target": "tumor",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/tumor_seresunet-COLAB_2to8_20240720_e70_b6_earlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.1,
+    "dice": 0.45,
+    "precision": 0.3983,
+    "recall": 0.7301
+   },
+   {
+    "threshold": 0.2,
+    "dice": 0.4534,
+    "precision": 0.42,
+    "recall": 0.6653
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.439,
+    "precision": 0.438,
+    "recall": 0.5691
+   }
+  ]
+ },
+ "liver_unet_2to8_e25": {
+  "model": "unet",
+  "mode": "2to8",
+  "target": "liver",
+  "weights": "unet_20240711/unet_model/liver_unet_2to8_20240724_e25_b10.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.8073,
+    "precision": 0.8269,
+    "recall": 0.8152
+   }
+  ]
+ },
+ "liver_resunet_2to8_e35": {
+  "model": "resunet",
+  "mode": "2to8",
+  "target": "liver",
+  "weights": "resunet_20240713/resunet_model/liver_resunet_2to8_20240725_e35_b9_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.7846,
+    "precision": 0.8179,
+    "recall": 0.7831
+   }
+  ]
+ },
+ "liver_resunet_2to8_e25": {
+  "model": "resunet",
+  "mode": "2to8",
+  "target": "liver",
+  "weights": "resunet_20240713/resunet_model/liver_resunet_2to8_20240727_e25_b8_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.755,
+    "precision": 0.8153,
+    "recall": 0.7373
+   }
+  ]
+ },
+ "liver_seresunet_2to8_e25": {
+  "model": "seresunet",
+  "mode": "2to8",
+  "target": "liver",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/liver_seresunet-COLAB_2to8_20240724_e25_b6_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.7714,
+    "precision": 0.7897,
+    "recall": 0.7905
+   }
+  ]
+ },
+ "liver_seresunet_2to8_e50": {
+  "model": "seresunet",
+  "mode": "2to8",
+  "target": "liver",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/liver_seresunet-COLAB_2to8_20240724_e50_b6_noearlystop.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.7621,
+    "precision": 0.7938,
+    "recall": 0.7667
+   }
+  ]
+ },
+ "liver_seresunet_8to2_e25_window": {
+  "model": "seresunet",
+  "mode": "2to8",
+  "target": "liver",
+  "weights": "COLAB_npy/seresunet_20240720/seresunet_model/liver_seresunet-COLAB_8to2_20240720_e25_b4_earlystop_wd.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.6102,
+    "precision": 0.6924,
+    "recall": 0.6126
+   }
+  ],
+  "window": true
+ },
+ "seresnet152_8to2": {
+  "model": "seresnet152_unet",
+  "mode": "8to2",
+  "target": "tumor",
+  "weights": "sm_unet_test/8train2test/0.601_SERESNET_0810.h5",
+  "reported": [
+   {
+    "threshold": 0.2,
+    "dice": 0.533,
+    "precision": 0.535,
+    "recall": 0.6082
+   },
+   {
+    "threshold": 0.5,
+    "dice": 0.53,
+    "precision": 0.5388,
+    "recall": 0.5964
+   },
+   {
+    "threshold": 0.7,
+    "dice": 0.528,
+    "precision": 0.54,
+    "recall": 0.5892
+   }
+  ]
+ },
+ "seresnet152_2to8": {
+  "model": "seresnet152_unet",
+  "mode": "2to8",
+  "target": "tumor",
+  "last_case": 99,
+  "weights": "sm_unet_test/2train8test/0.579_SERESNET_0810.h5",
+  "reported": [
+   {
+    "threshold": 0.5,
+    "dice": 0.2573,
+    "precision": 0.2605,
+    "recall": 0.3119
+   }
+  ]
+ }
+}
