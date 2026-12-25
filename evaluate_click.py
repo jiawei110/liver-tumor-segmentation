@@ -19,21 +19,22 @@ import lits
 LABELS = Path(__file__).parent / "data" / "yolo_8to2_labels.zip"
 KERNEL = np.ones((5, 5), np.uint8)
 # Two linear regressions: tumour mean HU from the clicked point and its four neighbours, then tumour standard deviation.
-MEAN_COEF = np.array([-0.1468402052584294, 0.16512523754107133, 0.188940488600053,
-                      0.16915167476068355, 0.1648528557869995])
-MEAN_BIAS = 33.27249828926454
-STD_COEF = np.array([-0.03004109919214757, 0.044862257634500934])
-STD_BIAS = 27.748309325717095
+ORIGINAL_MODEL = {
+    "mean_coef": [-0.1468402052584294, 0.16512523754107133, 0.188940488600053, 0.16915167476068355, 0.1648528557869995],
+    "mean_bias": 33.27249828926454,
+    "std_coef": [-0.03004109919214757, 0.044862257634500934],
+    "std_bias": 27.748309325717095,
+}
 
 
-def adaptive(ct, labels, x, y, fixed):
+def adaptive(ct, labels, x, y, fixed, model=ORIGINAL_MODEL):
     """Region grown from (x, y) over pixels at or below mean + 0.5 * std."""
     clicked = ct[y, x]
     neighbours = np.array([ct[y + 1, x], ct[y - 1, x], ct[y, x - 1], ct[y, x + 1]])
     if not fixed:  # the original table stored them as int8, so 130 HU became -126
         neighbours = (neighbours + 128) % 256 - 128
-    mean = MEAN_COEF @ [clicked, *neighbours] + MEAN_BIAS
-    threshold = mean + 0.5 * (STD_COEF @ [clicked, mean] + STD_BIAS)
+    mean = np.dot(model["mean_coef"], [clicked, *neighbours]) + model["mean_bias"]
+    threshold = mean + 0.5 * (np.dot(model["std_coef"], [clicked, mean]) + model["std_bias"])
     liver = np.where(labels > 0, ct, 1000.0)
     liver[y, x] = -1000
     for _ in range(150):

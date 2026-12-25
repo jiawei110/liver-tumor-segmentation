@@ -3,3 +3,5 @@ results/
 *.h5
 *.nii
 *.nii.gz
+*.pt
+runs/
