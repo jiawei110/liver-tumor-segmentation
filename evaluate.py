@@ -60,7 +60,7 @@ def main():
     runs = json.loads((HERE / "data" / "runs.json").read_text())
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lits", required=True, help="folder with volume-N.nii and segmentation-N.nii")
-    ap.add_argument("--weights", required=True, help="folder the weight paths in data/runs.json start from")
+    ap.add_argument("--weights", required=True, help="folder with RUN.h5 files, or the one the paths in data/runs.json start from")
     ap.add_argument("--run", required=True, choices=sorted(runs))
     ap.add_argument("--aligned", action="store_true",
                     help="use the ground-truth slice and orientation as network input (see README)")
@@ -72,7 +72,10 @@ def main():
     from models import BUILDERS
     run = runs[args.run]
     model = BUILDERS[run["model"]]()
-    model.load_weights(str(Path(args.weights) / run["weights"]))
+    weights = Path(args.weights) / f"{args.run}.h5"  # name in the GitHub release
+    if not weights.exists():
+        weights = Path(args.weights) / run["weights"]
+    model.load_weights(str(weights))
     thresholds = [r["threshold"] for r in run["reported"]]
     selected = [c for c in lits.cases(run["mode"])
                 if c <= run.get("last_case", 130) and c not in run.get("skip_cases", [])

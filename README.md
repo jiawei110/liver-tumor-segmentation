@@ -87,7 +87,7 @@ python evaluate_click.py --lits /path/to/LITS17 --method adaptive
 python evaluate_click.py --lits /path/to/LITS17 --method yolo
 ```
 
-4. The other networks need the trained weights, at the paths listed in `data/runs.json`. The weights are not published yet.
+4. The other networks need trained weights. Download them from the [Trained weights release](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-v1) into one folder. It holds the 8 networks of figures 9 and 10. The weights of the other runs in `data/runs.json` are not published.
 
 ```
 python evaluate.py --lits /path/to/LITS17 --weights /path/to/weights --run unet_8to2_e100
