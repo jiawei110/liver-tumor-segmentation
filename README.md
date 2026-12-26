@@ -72,7 +72,7 @@ Trained on cases 103-130, validated on 86 and 90, tested on the other 92 cases o
 | U-Net, original weights, corrected | 0.488 | 0.671 | 0.565 | 0.515 | 0.54 |
 
 - **The rebuilt fusion comes close to the report**, and it is well above YOLOv8 and U-Net, as the report says.
-- **The rebuilt Mask R-CNN alone is better than the fusion**, by 0.027 in F-measure (95% interval 0.019 to 0.035, resampling cases). The report does not give a score for Mask R-CNN alone, so we cannot tell whether this was also true of the original.
+- **The rebuilt Mask R-CNN alone is better than the fusion**, by 0.027 in F-measure (95% interval 0.019 to 0.035, resampling cases). The report does not give a score for Mask R-CNN alone, so we cannot tell whether this was also true of the original. A [new fusion](#new-pixel-wise-fusion-december-2026) does better than both.
 - **Fusion rule, from the report.** Start from adaptive thresholding. If its result is larger than 1,000 pixels, use YOLOv8. If YOLOv8 finds nothing at the clicked point, use Mask R-CNN. This picks adaptive thresholding for 6,257 lesions, YOLOv8 for 2,213 and Mask R-CNN for 828.
 - **Help from the ground truth.** As in the original evaluation, the liver outline and the clicked point come from the LiTS17 labels.
 
@@ -83,6 +83,46 @@ What the report does not say, and what we did:
 - **Mask R-CNN.** Rewritten in PyTorch with a ResNet-50 that starts from public COCO weights. Boxes start only from the 3 x 3 grid cells around the click, as in a surviving script of the project. The report scores each pixel as p = m * d (number of predictions that cover it, times its distance to the click) and gives no threshold. Taken literally this favours far pixels, so here d falls from 1 at the click to 0 at the farthest predicted pixel. The validation cases chose the use of d, the threshold (a quarter of the predictions) and the overlap limit (0.99; the report removes boxes above 0.7).
 - **Orientation.** LiTS17 stores cases 0-52 and 68-82 upside down compared with the training cases (68-82 also left to right), so they are turned before prediction. We found this after the first test. Before this correction the fusion scored 0.729 and Mask R-CNN 0.756. No other setting was changed after seeing the test scores.
 - Each network was trained once, with one random seed.
+
+## New pixel-wise fusion (December 2026)
+
+In the rebuild, the fusion rule of the report scores below Mask R-CNN alone. We therefore designed a new fusion. **It is not part of the original project or its report.**
+
+The rule of the report picks one of the three methods for each lesion. The new fusion decides for every pixel: a gradient boosting classifier reads the outputs of all three methods, the HU values and the distance to the click, and predicts whether the pixel is tumour.
+
+Scores on the same 92 test cases (9,298 lesions):
+
+| Method | Precision | Recall | F-measure | F-measure minus Mask R-CNN (95% interval) |
+|---|---|---|---|---|
+| **Pixel-wise fusion (gradient boosting)** | 0.734 | 0.840 | **0.784** | **+0.026 (+0.016 to +0.036)** |
+| Vote: pixels marked by at least two methods | 0.763 | 0.771 | 0.767 | +0.009 (+0.004 to +0.013) |
+| Control: pick the best method for each lesion with a trained model | 0.727 | 0.791 | 0.758 | -0.000 (-0.005 to +0.006) |
+| Mask R-CNN alone | 0.753 | 0.763 | 0.758 | |
+| Fusion rule of the report, rebuilt | 0.713 | 0.749 | 0.730 | -0.027 (-0.035 to -0.019) |
+
+- **The new fusion beats Mask R-CNN alone** in 74 of the 92 cases, and in all four lesion size groups.
+- **The gain comes from recall** (+0.078). Precision falls by 0.019, so the outlines include slightly more healthy tissue.
+- **Combining pixels is what helps.** Picking one method for each lesion gives no gain, even with a trained model.
+
+How it was chosen: YOLOv8 and Mask R-CNN were trained five more times, each time without one fifth of the 23 training cases, and the fusions were compared on the cases left out. The best one was fixed before any fusion of this section was scored on the test cases, and was then tested once.
+
+| Cross-validation on the training cases | Precision | Recall | F-measure | F-measure minus Mask R-CNN (95% interval) |
+|---|---|---|---|---|
+| **Gradient boosting** (chosen) | 0.772 | 0.776 | 0.774 | +0.023 (+0.007 to +0.040) |
+| Vote | 0.798 | 0.741 | 0.769 | +0.018 (+0.010 to +0.024) |
+| Small U-Net | 0.778 | 0.750 | 0.764 | +0.013 (-0.017 to +0.039) |
+| Logistic regression | 0.749 | 0.777 | 0.763 | +0.012 (-0.016 to +0.036) |
+| Control: pick one method per lesion | 0.761 | 0.751 | 0.756 | +0.005 (-0.002 to +0.016) |
+| Mask R-CNN alone | 0.767 | 0.735 | 0.751 | |
+
+What to keep in mind:
+
+- **The comparison was corrected once.** In the first round the probability threshold came from a single fold, which made all trained pixel fusions score below Mask R-CNN (gradient boosting 0.685). We then took the threshold from all remaining folds together. This used training cases only.
+- **The test cases were not new to us.** They had been scored several times during the rebuild. A test on another public dataset would be stronger evidence.
+- **Help from the ground truth.** The liver outline and the clicked point come from the LiTS17 labels, as in the original evaluation.
+- Two of the 23 training cases hold about half of the training lesions, and each network was trained with one random seed.
+
+The scores of every lesion are in `data/fusion/`.
 
 ## Lost files
 
@@ -108,11 +148,14 @@ Some original Mask R-CNN weights survive. Their training notebook used cases up 
 | `train.py` | train one U-Net type network |
 | `rebuild.py` | rebuild of adaptive thresholding, YOLOv8 and the fusion |
 | `rebuild_maskrcnn.py` | rebuild of the click-anchored Mask R-CNN |
+| `crossval.py` | YOLOv8 and Mask R-CNN predictions for training cases they have not seen |
+| `fusion.py` | new pixel-wise fusion: features, comparison and test |
 | `models.py`, `lits.py` | networks; data loading, preprocessing and metrics |
 | `data/lesions_test.csv`, `data/lesions_train.csv` | lesion centre points (the "click" of the doctor), made from the LiTS17 labels |
 | `data/lesions_adaptive_test.csv` | the points used for adaptive thresholding |
 | `data/yolo_8to2_labels.zip` | YOLOv8 predictions for cases 103-130 |
 | `data/rebuild/` | regression, merging rule and predictions of the rebuild |
+| `data/fusion/` | scores of the new fusion and Mask R-CNN for every lesion, in the test and in cross-validation |
 | `data/runs.json` | weight file, settings and reported scores of every run |
 
 ## Reproduce the scores
@@ -148,6 +191,18 @@ python rebuild_maskrcnn.py train
 python rebuild_maskrcnn.py select
 python rebuild_maskrcnn.py predict
 python rebuild.py score --lits /path/to/LITS17
+```
+
+6. To repeat the new fusion, first do all of the training in step 5, because it needs the prepared images and both networks. Then run the commands below. The five trainings took about five hours on one GPU.
+
+```
+pip install scikit-learn==1.7.2
+for k in 0 1 2 3 4; do python crossval.py train --fold $k; python crossval.py export --fold $k; done
+python crossval.py export
+python fusion.py features --lits /path/to/LITS17
+python fusion.py develop
+python fusion.py features --lits /path/to/LITS17 --test
+python fusion.py test --method boosting
 ```
 
 "8to2" trains on cases 0-102 and tests on 103-130. "2to8" is the reverse. The input is cropped with the ground-truth liver, and a prediction counts only if it is connected to the lesion's centre point.
