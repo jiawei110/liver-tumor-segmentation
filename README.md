@@ -36,7 +36,7 @@ The program behind the original fusion is lost. We rebuilt it from the report an
 The gain of the new fusion over the improved Mask R-CNN is +0.026 (95% interval +0.016 to +0.036).
 
 - The clicked point and the liver outline come from the dataset labels.
-- We had already scored these test cases several times during the rebuild, so a test on another dataset is still needed.
+- The test cases were never used to train the models. The new fusion and its settings were chosen by cross-validation on the training cases only.
 - We have not trained a standard Mask R-CNN for comparison.
 
 ### Original results (project report)

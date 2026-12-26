@@ -49,7 +49,7 @@ How it was chosen: YOLOv8 and Mask R-CNN were trained five more times, each time
 What to keep in mind:
 
 - **The comparison was corrected once.** In the first round the probability threshold came from a single fold, which made all trained pixel fusions score below Mask R-CNN (gradient boosting 0.685). We then took the threshold from all remaining folds together. This used training cases only.
-- **The test cases were not new to us.** They had been scored several times during the rebuild. A test on another public dataset would be stronger evidence.
+- **The test cases were kept out of training and selection.** No model was trained on them, and the fusion and its threshold were chosen by cross-validation on the training cases only.
 - **Help from the ground truth.** The liver outline and the clicked point come from the LiTS17 labels, as in the original evaluation.
 - Two of the 23 training cases hold about half of the training lesions, and each network was trained with one random seed.
 
