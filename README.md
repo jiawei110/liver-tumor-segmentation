@@ -90,11 +90,11 @@ In the rebuild, the fusion rule of the report scores below Mask R-CNN alone. We 
 
 The rule of the report picks one of the three methods for each lesion. The new fusion decides for every pixel: a gradient boosting classifier reads the outputs of all three methods, the HU values and the distance to the click, and predicts whether the pixel is tumour.
 
-Scores on the same 92 test cases (9,298 lesions):
+Scores on the same 92 test cases (9,298 lesions). Differences are computed before rounding:
 
 | Method | Precision | Recall | F-measure | F-measure minus Mask R-CNN (95% interval) |
 |---|---|---|---|---|
-| **Pixel-wise fusion (gradient boosting)** | 0.734 | 0.840 | **0.784** | **+0.026 (+0.016 to +0.036)** |
+| **Pixel-wise fusion (gradient boosting)** | 0.734 | 0.840 | **0.783** | **+0.026 (+0.016 to +0.036)** |
 | Vote: pixels marked by at least two methods | 0.763 | 0.771 | 0.767 | +0.009 (+0.004 to +0.013) |
 | Control: pick the best method for each lesion with a trained model | 0.727 | 0.791 | 0.758 | -0.000 (-0.005 to +0.006) |
 | Mask R-CNN alone | 0.753 | 0.763 | 0.758 | |
