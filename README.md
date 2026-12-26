@@ -32,7 +32,16 @@ All scores are on the public LiTS17 dataset, averaged over lesions (one tumour i
 | U-Net | 0.463 | 0.650 | 0.540 | reproduced |
 | ResUNet | 0.519 | 0.541 | 0.530 | reproduced |
 | UNet++ | 0.485 | 0.420 | 0.450 | reproduced |
-| SE-ResNet152 U-Net | 0.261 | 0.312 | 0.284 | reproduced, but wrong: 0.493 / 0.598 / 0.541 after correction (see below) |
+| SE-ResNet152 U-Net | 0.261 | 0.312 | 0.284 | reproduced, but wrong (see the corrected scores) |
+
+These original scores contain evaluation errors, described [below](#four-errors-in-the-original-evaluation). With the original weights, the errors corrected and the 92 cases of the rebuild as test cases, they become:
+
+| Method | Precision | Recall | F-measure | Dice |
+|---|---|---|---|---|
+| U-Net | 0.488 | 0.671 | 0.565 | 0.515 |
+| ResUNet | 0.540 | 0.541 | 0.540 | 0.505 |
+| UNet++ | 0.500 | 0.420 | 0.457 | 0.428 |
+| SE-ResNet152 U-Net (89 of the 92 cases) | 0.500 | 0.589 | 0.540 | 0.489 |
 
 ### Fully automatic setting: train on about 80% of the cases, test on 103-130 (report, figure 10)
 
@@ -56,15 +65,15 @@ Trained on cases 103-130, validated on 86 and 90, tested on the other 92 cases o
 
 | Method | Precision | Recall | F-measure | Dice | F-measure in the report |
 |---|---|---|---|---|---|
-| **Fusion of the three methods** | 0.711 | 0.749 | 0.729 | 0.641 | 0.726 |
+| **Fusion of the three methods** | 0.713 | 0.749 | 0.730 | 0.642 | 0.726 |
 | Adaptive thresholding | 0.658 | 0.770 | 0.710 | 0.599 | not given |
-| YOLOv8 | 0.440 | 0.563 | 0.494 | 0.465 | 0.53 |
-| **Click-anchored Mask R-CNN** | 0.746 | 0.766 | 0.756 | 0.679 | not given |
-| U-Net, original weights, same 92 cases | 0.463 | 0.651 | 0.541 | 0.491 | 0.54 |
+| YOLOv8 | 0.443 | 0.557 | 0.493 | 0.464 | 0.53 |
+| **Click-anchored Mask R-CNN** | 0.753 | 0.763 | 0.758 | 0.681 | not given |
+| U-Net, original weights, corrected | 0.488 | 0.671 | 0.565 | 0.515 | 0.54 |
 
 - **The rebuilt fusion comes close to the report**, and it is well above YOLOv8 and U-Net, as the report says.
 - **The rebuilt Mask R-CNN alone is better than the fusion**, by 0.027 in F-measure (95% interval 0.019 to 0.035, resampling cases). The report does not give a score for Mask R-CNN alone, so we cannot tell whether this was also true of the original.
-- **Fusion rule, from the report.** Start from adaptive thresholding. If its result is larger than 1,000 pixels, use YOLOv8. If YOLOv8 finds nothing at the clicked point, use Mask R-CNN. This picks adaptive thresholding for 6,257 lesions, YOLOv8 for 2,220 and Mask R-CNN for 821.
+- **Fusion rule, from the report.** Start from adaptive thresholding. If its result is larger than 1,000 pixels, use YOLOv8. If YOLOv8 finds nothing at the clicked point, use Mask R-CNN. This picks adaptive thresholding for 6,257 lesions, YOLOv8 for 2,213 and Mask R-CNN for 828.
 - **Help from the ground truth.** As in the original evaluation, the liver outline and the clicked point come from the LiTS17 labels.
 
 What the report does not say, and what we did:
@@ -72,7 +81,8 @@ What the report does not say, and what we did:
 - **Adaptive thresholding.** The regression was fitted again on cases 103-130, because the original coefficients appear to come from cases 0-102, which are the test cases here.
 - **YOLOv8.** The settings and the two validation cases come from another surviving experiment of the project.
 - **Mask R-CNN.** Rewritten in PyTorch with a ResNet-50 that starts from public COCO weights. Boxes start only from the 3 x 3 grid cells around the click, as in a surviving script of the project. The report scores each pixel as p = m * d (number of predictions that cover it, times its distance to the click) and gives no threshold. Taken literally this favours far pixels, so here d falls from 1 at the click to 0 at the farthest predicted pixel. The validation cases chose the use of d, the threshold (a quarter of the predictions) and the overlap limit (0.99; the report removes boxes above 0.7).
-- Each network was trained once, with one random seed. No setting was changed after seeing the test scores.
+- **Orientation.** LiTS17 stores cases 0-52 and 68-82 upside down compared with the training cases (68-82 also left to right), so they are turned before prediction. We found this after the first test. Before this correction the fusion scored 0.729 and Mask R-CNN 0.756. No other setting was changed after seeing the test scores.
+- Each network was trained once, with one random seed.
 
 ## Lost files
 
@@ -144,28 +154,29 @@ python rebuild.py score --lits /path/to/LITS17
 
 The table shows the threshold with the best dice of each run. The report used 0.1 for U-Net and 0.5 for the others.
 
-| Run | Threshold | Reported dice / precision / recall | Recomputed | With `--aligned` (dice) |
-|---|---|---|---|---|
-| `seresnet152_8to2` | 0.2 | 0.5330 / 0.5350 / 0.6082 | 0.5330 / 0.5351 / 0.6081 | same input |
-| `unet_8to2_e100` | 0.1 | 0.5344 / 0.5362 / 0.6299 | 0.5344 / 0.5363 / 0.6299 | 0.5484 |
-| `resunet_8to2_e75` | 0.1 | 0.5307 / 0.5160 / 0.6467 | 0.5307 / 0.5160 / 0.6467 | 0.5434 |
-| `seresunet_8to2_e50_val` | 0.2 | 0.4856 / 0.4887 / 0.5715 | 0.4856 / 0.4888 / 0.5715 | 0.4982 |
-| `unetpp_8to2_e20` | 0.1 | 0.4787 / 0.4951 / 0.5268 | 0.4788 / 0.4951 / 0.5268 | 0.4909 |
-| `unet_2to8_e100` | 0.1 | 0.4909 / 0.4627 / 0.6496 | 0.4909 / 0.4628 / 0.6497 | not run |
-| `resunet_2to8_e100` | 0.5 | 0.4920 / 0.5190 / 0.5411 | 0.4920 / 0.5190 / 0.5412 (case 90 left out, as in the original run) | not run |
-| `unetpp_2to8_e100` | 0.1 | 0.4592 / 0.4748 / 0.5172 | 0.4591 / 0.4748 / 0.5171 | not run |
-| `seresunet_2to8_e70` | 0.2 | 0.4534 / 0.4200 / 0.6653 | 0.4536 / 0.4202 / 0.6653 | not run |
-| `seresnet152_2to8` | 0.5 | 0.2573 / 0.2605 / 0.3119 | 0.2572 / 0.2603 / 0.3119 | 0.4889 |
-| `liver_unet_2to8_e25` | 0.5 | 0.8073 / 0.8269 / 0.8152 | 0.8073 / 0.8269 / 0.8152 | not affected |
+| Run | Threshold | Reported dice / precision / recall | Recomputed | `--aligned` (dice) | `--aligned --upright` (dice) |
+|---|---|---|---|---|---|
+| `seresnet152_8to2` | 0.2 | 0.5330 / 0.5350 / 0.6082 | 0.5330 / 0.5351 / 0.6081 | same input | same input |
+| `unet_8to2_e100` | 0.1 | 0.5344 / 0.5362 / 0.6299 | 0.5344 / 0.5363 / 0.6299 | 0.5484 | same input |
+| `resunet_8to2_e75` | 0.1 | 0.5307 / 0.5160 / 0.6467 | 0.5307 / 0.5160 / 0.6467 | 0.5434 | same input |
+| `seresunet_8to2_e50_val` | 0.2 | 0.4856 / 0.4887 / 0.5715 | 0.4856 / 0.4888 / 0.5715 | 0.4982 | same input |
+| `unetpp_8to2_e20` | 0.1 | 0.4787 / 0.4951 / 0.5268 | 0.4788 / 0.4951 / 0.5268 | 0.4909 | same input |
+| `unet_2to8_e100` | 0.1 | 0.4909 / 0.4627 / 0.6496 | 0.4909 / 0.4628 / 0.6497 | 0.5101 | 0.5141 |
+| `resunet_2to8_e100` | 0.5 | 0.4920 / 0.5190 / 0.5411 | 0.4920 / 0.5190 / 0.5412 (case 90 left out, as in the original run) | 0.5109 | 0.5027 |
+| `unetpp_2to8_e100` | 0.1 | 0.4592 / 0.4748 / 0.5172 | 0.4591 / 0.4748 / 0.5171 | 0.4739 | 0.4683 |
+| `seresunet_2to8_e70` | 0.2 | 0.4534 / 0.4200 / 0.6653 | 0.4536 / 0.4202 / 0.6653 | 0.4747 | 0.4936 |
+| `seresnet152_2to8` | 0.5 | 0.2573 / 0.2605 / 0.3119 | 0.2572 / 0.2603 / 0.3119 | 0.4889 | 0.4874 |
+| `liver_unet_2to8_e25` | 0.5 | 0.8073 / 0.8269 / 0.8152 | 0.8073 / 0.8269 / 0.8152 | not affected | 0.9058 (`--upright` alone) |
 
 `data/runs.json` holds the other runs and thresholds.
 
-### Three errors in the original evaluation
+### Four errors in the original evaluation
 
-By default the scripts repeat the original evaluation, including these errors. `evaluate.py --aligned` corrects the first two, and `evaluate_click.py --fixed` corrects the third.
+By default the scripts repeat the original evaluation, including these errors. `evaluate.py --aligned` corrects the first two, `evaluate.py --upright` the third, and `evaluate_click.py --fixed` the last.
 
 - **Slice offset.** For U-Net, ResUNet, UNet++ and SE-ResUNet, the tumour prediction came from the slice after the one the ground truth came from. For the four 8to2 runs in the table, this made the reported dice 0.012 to 0.014 too low.
 - **Orientation.** For `seresnet152_2to8`, the images of cases 0-52 and 68-82 were turned but their ground truth was not. With matching orientation the dice is 0.4889, not 0.2573.
+- **Upside-down scans.** In the 2to8 runs the networks were trained on upright scans, but cases 0-52 and 68-82 were tested as stored in LiTS17: upside down, and for 68-82 also mirrored. The effect on the tumour networks is small and goes both ways. On the liver networks it is large: with `--upright`, `liver_unet_2to8_e25` goes from dice 0.807 to 0.906. The 8to2 runs are not affected.
 - **HU overflow.** For adaptive thresholding, the HU values around the clicked point were stored as 8-bit integers, so 130 became -126 and the threshold came out too low. With the true values the dice is 0.6498, not 0.6291.
 
 ### Limits

@@ -57,8 +57,11 @@ def liver_crop(ct, labels):
     return image * (liver > 0)
 
 
-def original_orientation(image, case):
-    """Orientation the project's jpg set had for this case; the ground truth was never turned with it."""
+def upright(image, case):
+    """Turn a slice of cases 0-52 and 68-82, stored upside down, to the orientation of the others.
+
+    The file headers are wrong for some cases. Doing it twice gives the stored orientation again.
+    """
     if case <= 52:
         return image[::-1]
     if 68 <= case <= 82:
@@ -70,7 +73,7 @@ def jpg_crop(ct, labels, case, oriented):
     """Input of the segmentation_models networks: HU 0-255, liver only, stored as jpg, 256x256x3."""
     image = np.ascontiguousarray((np.clip(ct, 0, 255) * (labels > 0)).astype(np.uint8))
     if oriented:
-        image = np.ascontiguousarray(original_orientation(image, case))
+        image = np.ascontiguousarray(upright(image, case))
     encoded = cv2.imencode(".jpg", image, [cv2.IMWRITE_JPEG_QUALITY, 75])[1]
     image = cv2.imdecode(encoded, cv2.IMREAD_COLOR)[1::2, 1::2]  # tf.image.resize(..., "nearest")
     return np.float32(image) / 255

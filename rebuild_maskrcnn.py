@@ -84,12 +84,13 @@ def build(pretrained):
 
 
 class Lesions(Dataset):
-    """One item per lesion, in the upside-down orientation of the prepared images."""
+    """One item per lesion, with the click in the orientation of the prepared images."""
 
-    def __init__(self, folder, split):
+    def __init__(self, folder, split, cases=None):
         self.folder, self.split = folder, split
-        self.items = [(case, z, nodule, x, 511 - y)
-                      for case in {"train": TRAIN, "val": VAL, "test": TEST}[split]
+        self.items = [(case, z, nodule, 511 - x if 68 <= case <= 82 else x,
+                       y if case <= 52 or 68 <= case <= 82 else 511 - y)
+                      for case in cases or {"train": TRAIN, "val": VAL, "test": TEST}[split]
                       for z, nodule, x, y in lits.load_lesions("8to2" if split == "train" else "2to8")[case]]
 
     def __len__(self):
@@ -157,11 +158,11 @@ def evaluate(model, data, rules):
     return totals / count
 
 
-def train(args, folder):
+def train(args, folder, cases=None):
     random.seed(args.seed)
     np.random.seed(args.seed)
     torch.manual_seed(args.seed)
-    data, val = Lesions(folder, "train"), Lesions(folder, "val")
+    data, val = Lesions(folder, "train", cases), Lesions(folder, "val")
     model = build(True).cuda()
     optimizer = torch.optim.SGD([p for p in model.parameters() if p.requires_grad], lr=args.lr, momentum=0.9,
                                 weight_decay=1e-4)

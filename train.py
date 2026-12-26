@@ -45,15 +45,15 @@ def training_slices(root, case_list, jpg):
                 continue
             if jpg:
                 if (seg == 2).any():
-                    mask = lits.original_orientation(seg == 2, case)[1::2, 1::2]
+                    mask = lits.upright(seg == 2, case)[1::2, 1::2]
                     tumor.append((lits.jpg_crop(lits.read_slice(volume, z), seg, case, True), np.float32(mask)))
                 continue
             small = np.uint8(cv2.resize(seg, (256, 256)))
             group = tumor if (small == 2).any() else liver
             if small.any():
                 image = lits.liver_crop(lits.read_slice(volume, z), seg)
-                group.append((np.float32(lits.original_orientation(image, case))[..., None],
-                              np.float32(lits.original_orientation(small == 2, case))))
+                group.append((np.float32(lits.upright(image, case))[..., None],
+                              np.float32(lits.upright(small == 2, case))))
         print(f"case {case}: {len(tumor)} tumour slices", flush=True)
     chosen = tumor + liver[:len(tumor)]
     order = np.random.permutation(len(chosen))

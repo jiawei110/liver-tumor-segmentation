@@ -65,9 +65,10 @@ def prepare_case(case, root, out):
     for z in np.flatnonzero((np.asarray(seg.dataobj) == 2).any((0, 1))):
         ct, labels = lits.read_slice(volume, z), lits.read_slice(seg, z)
         name = f"{case}_{z + 1}"
-        cv2.imwrite(str(out / "images" / split / f"{name}.png"), yolo_image(ct, labels))
-        (out / "labels" / split / f"{name}.txt").write_text(yolo_label(labels))
-        cv2.imwrite(str(out / "masks" / split / f"{name}.png"), (labels[::-1] == 2).astype(np.uint8) * 255)
+        turned = lits.upright(labels, case)
+        cv2.imwrite(str(out / "images" / split / f"{name}.png"), yolo_image(lits.upright(ct, case), turned))
+        (out / "labels" / split / f"{name}.txt").write_text(yolo_label(turned))
+        cv2.imwrite(str(out / "masks" / split / f"{name}.png"), (turned[::-1] == 2).astype(np.uint8) * 255)
         for x, y in points.get(int(z), []) if split == "train" else []:
             hu = ct[lits.component_at(labels == 2, x, y)]
             if len(hu) >= lits.MIN_LESION_PIXELS:
@@ -98,7 +99,7 @@ def train(args):
     from ultralytics import YOLO
     # Settings from a surviving training run of the project.
     YOLO(args.start).train(
-        data=str(args.out / "yolo" / "data.yaml"), epochs=args.epochs, imgsz=512, batch=args.batch, seed=args.seed,
+        data=str(args.data or args.out / "yolo" / "data.yaml"), epochs=args.epochs, imgsz=512, batch=args.batch, seed=args.seed,
         pretrained=False, hsv_h=0, hsv_s=0, hsv_v=0, translate=0, scale=0, fliplr=0, mosaic=0, erasing=0,
         project=str((args.out / "runs").resolve()), name=f"seed{args.seed}", exist_ok=True)
 
@@ -143,14 +144,14 @@ def score_case(case, root, labels_zip, masks_zip, model):
     for z, nodule, x, y in sorted(lits.load_lesions("2to8")[case]):
         if z != current:
             current, ct, labels = z, lits.read_slice(volume, z), lits.read_slice(seg, z)
-            outlines = click.yolo_mask(archive, case, z)
+            outlines = lits.upright(click.yolo_mask(archive, case, z), case)
         truth = lits.component_at(labels == 2, x, y)
         if truth.sum() < lits.MIN_LESION_PIXELS:
             continue
         original = click.adaptive(ct, labels, x, y, True)
         adaptive = click.adaptive(ct, labels, x, y, True, model)
         yolo = lits.component_at(outlines, x, y)
-        maskrcnn = maskrcnn_mask(masks, case, z, nodule)
+        maskrcnn = lits.upright(maskrcnn_mask(masks, case, z, nodule), case)
         fused, source = fuse(adaptive, yolo, maskrcnn)
         rows.append([case, z, nodule, int(truth.sum()), int(adaptive.sum()), source]
                     + [v for m in (original, adaptive, yolo, maskrcnn, fused) for v in lits.scores(truth, m)])
@@ -189,6 +190,7 @@ def main():
     ap.add_argument("--lits", help="folder with volume-N.nii and segmentation-N.nii")
     ap.add_argument("--out", type=Path, default=Path("results/rebuild"))
     ap.add_argument("--start", default="yolov8m-seg.pt", help="weights that YOLOv8 training starts from")
+    ap.add_argument("--data", type=Path, help="another data.yaml for YOLOv8")
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--batch", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
