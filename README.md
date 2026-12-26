@@ -9,7 +9,7 @@ A graduation project by a team of four at the National University of Kaohsiung. 
 ## Main contributions
 
 - **One-click outlining.** One click on a tumor replaces outlining it by hand.
-- **Improved Mask R-CNN (click-anchored).** It proposes boxes only around the click, then merges the overlapping predictions pixel by pixel, weighted by the distance to the click. **F-measure 0.758, the best single method.**
+- **Improved Mask R-CNN (click-anchored).** It proposes boxes only around the click, then merges the overlapping predictions pixel by pixel, weighted by the distance to the click. **F-measure 0.758, against 0.618 for a standard Mask R-CNN (+0.140).** The main reason is that it misses far fewer of the clicked tumors: **0.2% instead of 21.8%**.
 - **Adaptive thresholding.** Two regression models set the HU threshold for each tumor from the clicked point. **F-measure 0.710.**
 - **Pixel-wise fusion (new in 2026).** A trained model combines adaptive thresholding, the improved Mask R-CNN and YOLOv8 for every pixel. **F-measure 0.783, which is 0.026 above the improved Mask R-CNN alone.**
 - **Fully automatic model.** YOLOv8 finds the tumors without a click. **F-measure 0.617, the best of five networks** (tested on other cases, so not comparable with the scores above).
@@ -30,14 +30,30 @@ The program behind the original fusion is lost. We rebuilt it from the report an
 | **Improved Mask R-CNN (click-anchored)** | **0.753** | **0.763** | **0.758** |
 | **Fusion rule of the report, rebuilt** | **0.713** | **0.749** | **0.730** |
 | **Adaptive thresholding** | **0.658** | **0.770** | **0.710** |
+| Standard Mask R-CNN | 0.591 | 0.647 | 0.618 |
 | U-Net, original weights, evaluation errors corrected | 0.488 | 0.671 | 0.565 |
 | YOLOv8 | 0.443 | 0.557 | 0.493 |
 
 The gain of the new fusion over the improved Mask R-CNN is +0.026 (95% interval +0.016 to +0.036).
 
+**Why the improved Mask R-CNN is better.** A standard Mask R-CNN does not know where the doctor clicked, so it searches the whole image and often finds nothing at that point.
+
+| | Standard | **Improved** |
+|---|---|---|
+| Clicked tumors missed | 21.8% | **0.2%** |
+| F-measure, smallest quarter of the tumors (up to 95 pixels) | 0.280 | **0.590** |
+| F-measure, largest quarter (over 1,041 pixels) | 0.782 | **0.793** |
+
+- **Fewer missed tumors explain 96% of the gain** in average Dice.
+- **Small tumors gain the most:** the smallest quarter accounts for 62% of the gain.
+- When both networks find the tumor, they outline it about equally well (F-measure 0.790 and 0.795).
+
+[Full comparison](docs/details.md#click-anchored-and-standard-mask-r-cnn-december-2026)
+
+Notes on all scores of this section:
+
 - The clicked point and the liver outline come from the dataset labels.
 - The test cases were never used to train the models. The new fusion and its settings were chosen by cross-validation on the training cases only.
-- We have not trained a standard Mask R-CNN for comparison.
 
 ### Original results (project report)
 

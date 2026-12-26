@@ -3,6 +3,7 @@
 The full results, methods, limits and steps to reproduce them. For a short overview, see the [README](../README.md). New work comes first, the original results after it.
 
 - [New pixel-wise fusion (December 2026)](#new-pixel-wise-fusion-december-2026)
+- [Click-anchored and standard Mask R-CNN (December 2026)](#click-anchored-and-standard-mask-r-cnn-december-2026)
 - [Rebuild from the report (December 2026)](#rebuild-from-the-report-december-2026)
 - [Reproduce the scores](#reproduce-the-scores)
 - [Files](#files)
@@ -54,6 +55,48 @@ What to keep in mind:
 - Two of the 23 training cases hold about half of the training lesions, and each network was trained with one random seed.
 
 The scores of every lesion are in `data/fusion/`.
+
+## Click-anchored and standard Mask R-CNN (December 2026)
+
+This shows what the click adds to Mask R-CNN. The standard network searches the whole slice and learns all of its lesions at once. Both networks use the same start weights, anchor sizes, learning rate, number of training steps (about 11,300) and training cases.
+
+The standard network cannot use the click while it predicts, so the click is applied afterwards, in two ways:
+
+- **Region at the click** (main comparison). The predicted region at the clicked point, as YOLOv8 and the U-Nets are scored.
+- **Merged at the click.** Only detections that touch the click are kept. They are then merged like those of the click-anchored network.
+
+Scores on the 92 test cases (9,298 lesions):
+
+| Method | Precision | Recall | F-measure | Gain of the click-anchored network (95% interval) |
+|---|---|---|---|---|
+| **Improved Mask R-CNN (click-anchored)** | **0.753** | **0.763** | **0.758** | |
+| Standard, region at the click | 0.591 | 0.647 | 0.618 | +0.140 (+0.106 to +0.180) |
+| Standard, merged at the click | 0.653 | 0.669 | 0.660 | +0.098 (+0.068 to +0.132) |
+
+The click-anchored network is better in 84 of the 92 cases, in both comparisons.
+
+**The main reason is that fewer lesions are missed**, above all small ones. A lesion counts as missed if the prediction at the click does not overlap it at all. The standard network is scored by the region at the click:
+
+| Lesion size (pixels) | Missed, standard | Missed, click-anchored | F-measure, standard | F-measure, click-anchored | Share of the Dice gain |
+|---|---|---|---|---|---|
+| 6-95 | 51.3% | **0.2%** | 0.280 | **0.590** | 62% |
+| 96-325 | 16.9% | **0.2%** | 0.635 | **0.763** | 28% |
+| 326-1,041 | 9.6% | **0.1%** | 0.737 | **0.800** | 12% |
+| 1,042-13,976 | 9.5% | **0.3%** | 0.782 | **0.793** | -2% |
+| All | 21.8% (2,028) | **0.2% (19)** | 0.618 | **0.758** | 100% |
+
+- **The lesions that the standard network misses account for 96% of the gain in average Dice.** On these 2,028 lesions the click-anchored network reaches an F-measure of 0.626.
+- **On lesions that both networks find, the outlines are about equally good**: F-measure 0.790 for the standard and 0.795 for the click-anchored network.
+- **Using the click only after detection is not enough.** It recovers 0.043 of the 0.140, and 16.1% of the lesions are still missed. The other 0.098 needs the click during training and detection.
+
+What to keep in mind:
+
+- The click-anchored network has the click as extra input. The comparison shows the value of that input for one-click outlining. It does not show that the network would be better at finding tumours without a click.
+- The click-anchored network always marks a 5 x 5 square at the click when it detects anything, which makes a complete miss unlikely.
+- The settings of both networks were chosen on the validation cases 86 and 90. For the region at the click, the lowest score threshold we tried (0.05) was the best one, so a lower one might do slightly better.
+- Each network was trained once, with one random seed.
+
+The scores of every lesion are in `data/standard/`.
 
 ## Rebuild from the report (December 2026)
 
@@ -131,6 +174,16 @@ python fusion.py features --lits /path/to/LITS17 --test
 python fusion.py test --method boosting
 ```
 
+7. To repeat the comparison with a standard Mask R-CNN, first do the `prepare` command of step 5. The training took about 45 minutes on one GPU. The scores are in the `maskrcnn` row.
+
+```
+python maskrcnn_standard.py train
+python maskrcnn_standard.py select
+python maskrcnn_standard.py predict
+python rebuild.py score --lits /path/to/LITS17 --out results/standard/region
+python rebuild.py score --lits /path/to/LITS17 --out results/standard/merge
+```
+
 ## Files
 
 | File | Purpose |
@@ -140,6 +193,7 @@ python fusion.py test --method boosting
 | `train.py` | train one U-Net type network |
 | `rebuild.py` | rebuild of adaptive thresholding, YOLOv8 and the fusion |
 | `rebuild_maskrcnn.py` | rebuild of the improved (click-anchored) Mask R-CNN |
+| `maskrcnn_standard.py` | standard Mask R-CNN, for comparison |
 | `crossval.py` | YOLOv8 and Mask R-CNN predictions for training cases they have not seen |
 | `fusion.py` | new pixel-wise fusion: features, comparison and test |
 | `models.py`, `lits.py` | networks; data loading, preprocessing and metrics |
@@ -147,6 +201,7 @@ python fusion.py test --method boosting
 | `data/lesions_adaptive_test.csv` | the points used for adaptive thresholding |
 | `data/yolo_8to2_labels.zip` | YOLOv8 predictions for cases 103-130 |
 | `data/rebuild/` | regression, merging rule and predictions of the rebuild |
+| `data/standard/` | scores of the click-anchored and the standard Mask R-CNN for every lesion |
 | `data/fusion/` | scores of the new fusion and Mask R-CNN for every lesion, in the test and in cross-validation |
 | `data/runs.json` | weight file, settings and reported scores of every run |
 
