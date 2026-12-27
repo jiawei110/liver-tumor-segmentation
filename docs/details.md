@@ -6,6 +6,8 @@ The full results, methods, limits and steps to reproduce them. For a short overv
 - [Click-anchored and standard Mask R-CNN (December 2026)](#click-anchored-and-standard-mask-r-cnn-december-2026)
 - [Rebuild from the report (December 2026)](#rebuild-from-the-report-december-2026)
 - [YOLOv8 for the fully automatic setting (December 2026)](#yolov8-for-the-fully-automatic-setting-december-2026)
+- [Liver network (December 2026)](#liver-network-december-2026)
+- [Website (December 2026)](#website-december-2026)
 - [Reproduce the scores](#reproduce-the-scores)
 - [Files](#files)
 - [Original results from the report](#original-results-from-the-report)
@@ -142,6 +144,63 @@ Scores on cases 103-130 (7,598 lesions of 23 cases):
 - The training settings come from another surviving YOLOv8 run of the project, so they may differ from the original ones. We trained once, with one random seed, and changed nothing after seeing the test scores.
 - As in the original evaluation, the liver outline comes from the labels, and only the predicted region at the lesion's centre point is scored. False detections elsewhere do not lower these scores.
 
+## Liver network (December 2026)
+
+We trained the liver network of the 20% training split again. It is a U-Net whose only input is a CT slice. It uses no clicked point and no labels when it runs.
+
+Scores on 100 test patients (cases 0-102 without 86, 88 and 90). **Dice is computed once for each whole scan, then averaged over the patients.** Every 5th slice was used.
+
+| | Original U-Net | New U-Net |
+|---|---|---|
+| **Dice, whole scan** | 0.942 | **0.951** |
+| Precision | 0.933 | **0.952** |
+| Recall | 0.954 | 0.952 |
+| Tumour area inside the outline | 91.5% | 91.2% |
+| Patients with Dice below 0.90 | 9 | **6** |
+
+- **Dice rises by 0.009** (95% interval +0.005 to +0.013), and 79 of the 100 patients improve.
+- **The gain comes from fewer false areas,** for example on the spleen. Recall and the tumour area inside the outline did not improve.
+- **Some patients still fail.** The worst is case 94, which fell from 0.818 to 0.754.
+- **Training:** cases 103-130 for 30 epochs, with one random seed. The epoch was chosen on the validation cases 86 and 90.
+- **One correction after a first test.** The first version was trained with flipped images, marked the spleen as liver and scored 0.930. We removed the flips and trained again.
+
+## Website (December 2026)
+
+The source code of the original website is lost. `website/` is a new, basic version with the same purpose. **It does not copy the original design.** The interface is in Traditional Chinese.
+
+- Open a CT scan (`.nii` or `.nii.gz`) and move through the slices.
+- Click a tumour to outline it on that slice, with the new fusion or with one of the three methods.
+- Find tumours without a click, on one slice or in the whole scan.
+- Undo, clear, and download the mask as a NIfTI file that fits the opened scan.
+
+**For research only, not for medical use.** It runs on your own computer, needs an NVIDIA GPU and accepts connections from that computer only.
+
+```
+pip install -r website/requirements.txt
+python website/app.py --weights /path/to/website/weights
+```
+
+Use a separate Python environment, because the website does not need TensorFlow. If PyTorch reports an undefined symbol in a CUDA library, clear `LD_LIBRARY_PATH` first. Then open http://127.0.0.1:5000. The weights folder needs these four files:
+
+| File | Network |
+|---|---|
+| `liver_unet_2to8_rebuild2026.pt` | the [new liver U-Net](#liver-network-december-2026) |
+| `yolov8m_seg_2to8_rebuild2026.pt`, `maskrcnn_2to8_rebuild2026.pt` | YOLOv8 and Mask R-CNN for one-click outlining |
+| `yolov8m_seg_8to2_rebuild2026.pt` | YOLOv8 for automatic detection |
+
+They are in the [2026 weights release](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026).
+
+**Accuracy without labels.** All other scores on this page use the liver outline of the dataset. The website has to find the liver itself, so we measured what that costs, on 1,500 random lesions of the test cases 0-102:
+
+| Liver outline for the new fusion | Precision | Recall | F-measure |
+|---|---|---|---|
+| **Found by the network, as on the website** | **0.713** | **0.827** | **0.765** |
+| From the labels | 0.733 | 0.843 | 0.784 |
+
+- The liver network leaves out part of the tumours, so the website fills gaps in its outline. This was tuned on the validation cases 86 and 90.
+- It refuses clicks far from the liver, which happened for 0.7% of the lesions. They count as 0 in the table.
+- The click is still the centre point from the labels. We have not measured the automatic detection with the liver network.
+
 ## Reproduce the scores
 
 Run all commands in the main folder of the repository.
@@ -209,6 +268,13 @@ python rebuild.py train --mode 8to2 --out results/yolo_8to2
 python rebuild.py predict --mode 8to2 --out results/yolo_8to2
 ```
 
+9. To train the liver network again, install `website/requirements.txt` and run the commands below. The result is `results/liver/liver_unet_2to8_2026.pt`; rename it to `liver_unet_2to8_rebuild2026.pt` for the website. To skip the training, use the [rebuilt weights](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026).
+
+```
+python train_liver.py prepare --lits /path/to/LITS17
+python train_liver.py train
+```
+
 ## Files
 
 | File | Purpose |
@@ -221,13 +287,15 @@ python rebuild.py predict --mode 8to2 --out results/yolo_8to2
 | `maskrcnn_standard.py` | standard Mask R-CNN, for comparison |
 | `crossval.py` | YOLOv8 and Mask R-CNN predictions for training cases they have not seen |
 | `fusion.py` | new pixel-wise fusion: features, comparison and test |
+| `train_liver.py` | trains the liver network of the website |
+| `website/` | website: `app.py` (pages and files), `engine.py` (networks) |
 | `models.py`, `lits.py` | networks; data loading, preprocessing and metrics |
 | `data/lesions_test.csv`, `data/lesions_train.csv` | lesion centre points (the "click" of the doctor), made from the LiTS17 labels |
 | `data/lesions_adaptive_test.csv` | the points used for adaptive thresholding |
 | `data/yolo_8to2_labels.zip` | YOLOv8 predictions for cases 103-130 |
 | `data/rebuild/` | regression, merging rule and predictions of the rebuild; `yolo_8to2_seed0.zip` is for cases 103-130 |
 | `data/standard/` | scores of the click-anchored and the standard Mask R-CNN for every lesion |
-| `data/fusion/` | scores of the new fusion and Mask R-CNN for every lesion, in the test and in cross-validation |
+| `data/fusion/` | scores of the new fusion and Mask R-CNN for every lesion, in the test and in cross-validation; `boosting.joblib` is the trained classifier |
 | `data/runs.json` | weight file, settings and reported scores of every run |
 
 ## Original results from the report
@@ -309,7 +377,7 @@ Limits of the original training:
 
 ## Lost files
 
-These parts of the project cannot be recovered.
+The original files cannot be recovered. All of them now have a replacement made in 2026.
 
 | Lost | Rebuild |
 |---|---|
@@ -318,6 +386,6 @@ These parts of the project cannot be recovered.
 | YOLOv8 weights and predictions, 20% training split | done |
 | Mask R-CNN weights for the 20% training split, and its score threshold | done |
 | YOLOv8 weights, 80% training split (the saved predictions are here) | done: [trained again](#yolov8-for-the-fully-automatic-setting-december-2026), F-measure 0.582 instead of 0.618 |
-| Source code of the final website | in progress |
+| Source code of the final website | done: [new basic version](#website-december-2026), not the original design |
 
 Some original Mask R-CNN weights survive. Their training notebook used cases up to 113, which include all test cases of the 20% setting, so they were not used.

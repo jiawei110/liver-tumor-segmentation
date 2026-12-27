@@ -75,6 +75,8 @@ pip install -r requirements.txt
 python rebuild.py score --lits /path/to/LITS17
 ```
 
-- Weights: [rebuilt in 2026](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026) (YOLOv8 for both settings and the improved Mask R-CNN) and [original](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-v1) (U-Net family)
+**Website.** A new basic version outlines a tumor with one click, finds tumors automatically and saves the mask. It finds the liver itself from the CT scan ([whole-scan Dice 0.951](docs/details.md#liver-network-december-2026)). It needs an NVIDIA GPU and is for research only. [How to run it](docs/details.md#website-december-2026)
+
+- Weights: [rebuilt in 2026](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026) (YOLOv8, the improved Mask R-CNN and the networks of the website) and [original](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-v1) (U-Net family)
 - [All steps to reproduce the scores](docs/details.md#reproduce-the-scores), including the new fusion
 - [What each file does](docs/details.md#files)

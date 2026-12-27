@@ -52,6 +52,24 @@ def png(array):
     return cv2.imencode(".png", np.uint8(np.clip(array, 0, 1) * 255 + 0.5), [cv2.IMWRITE_PNG_COMPRESSION, 6])[1].tobytes()
 
 
+def yolo_map(result):
+    """Highest YOLOv8 confidence at every pixel."""
+    confidence = np.zeros((512, 512), np.float32)
+    for outline, score in zip(result.masks.xy if result.masks is not None else [], result.boxes.conf.cpu()):
+        shape = np.zeros((512, 512), np.uint8)
+        if len(outline):
+            cv2.fillPoly(shape, [outline.astype(np.int32)], 1)
+        confidence = np.maximum(confidence, shape * float(score))
+    return confidence
+
+
+def maskrcnn_maps(found):
+    """Share of votes, mean mask and best scored mask of all detections at one click."""
+    masks = found["masks"][:, 0].float()
+    maps = (masks > 0.5).float().mean(0), masks.mean(0), (masks * found["scores"][:, None, None]).amax(0)
+    return [m.cpu().numpy() for m in maps]
+
+
 def export(args, folder, out):
     """In the orientation of the prepared images: per slice the YOLOv8 confidence, per lesion three Mask R-CNN maps and the number of detections."""
     import torch
@@ -68,13 +86,7 @@ def export(args, folder, out):
         for i in range(0, len(paths), 32):
             batch = paths[i:i + 32]
             for path, result in zip(batch, yolo.predict(batch, conf=YOLO_CONFIDENCE, imgsz=512, verbose=False)):
-                confidence = np.zeros((512, 512), np.float32)
-                for outline, score in zip(result.masks.xy if result.masks is not None else [], result.boxes.conf.cpu()):
-                    shape = np.zeros((512, 512), np.uint8)
-                    if len(outline):
-                        cv2.fillPoly(shape, [outline.astype(np.int32)], 1)
-                    confidence = np.maximum(confidence, shape * float(score))
-                archive.writestr(f"yolo/{path.stem}.png", png(confidence))
+                archive.writestr(f"yolo/{path.stem}.png", png(yolo_map(result)))
         with torch.no_grad():
             for images, _, clicks, index in mrcnn.loader(data, 8):
                 model.rpn.clicks = clicks
@@ -83,13 +95,10 @@ def export(args, folder, out):
                 for i, d in zip(index, found):
                     if not len(d["scores"]):
                         continue
-                    masks = d["masks"][:, 0].float()
-                    maps = ((masks > 0.5).float().mean(0), masks.mean(0),
-                            (masks * d["scores"][:, None, None]).amax(0))
                     case, z, nodule = data.items[i][:3]
-                    archive.writestr(f"count/{case}_{z}_{nodule}.txt", str(len(masks)))
-                    for name, values in zip(("votes", "mean", "best"), maps):
-                        archive.writestr(f"{name}/{case}_{z}_{nodule}.png", png(values.cpu().numpy()))
+                    archive.writestr(f"count/{case}_{z}_{nodule}.txt", str(len(d["scores"])))
+                    for name, values in zip(("votes", "mean", "best"), maskrcnn_maps(d)):
+                        archive.writestr(f"{name}/{case}_{z}_{nodule}.png", png(values))
 
 
 def main():

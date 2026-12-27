@@ -4,6 +4,7 @@ python fusion.py features --lits LITS17    pixel features from the out-of-fold p
 python fusion.py develop                   compare fusions on the training cases by cross-validation
 python fusion.py features --lits LITS17 --test
 python fusion.py test --method NAME        train the chosen fusion on all training cases and score the test cases
+python fusion.py export                    save the final gradient boosting classifier for the website
 """
 import argparse
 import itertools
@@ -24,6 +25,7 @@ from crossval import FOLDS, folds
 from rebuild import TEST, TRAIN, fit
 
 RULE = json.loads((Path(__file__).parent / "data" / "rebuild" / "maskrcnn_rule.json").read_text())
+BOOSTING = Path(__file__).parent / "data" / "fusion" / "boosting.joblib"
 PIXEL = ["votes", "mean", "best", "yolo", "yolo_here", "adaptive", "margin", "margin_smooth", "hu", "hu_smooth",
          "distance", "votes_smooth", "yolo_smooth", "adaptive_smooth"]
 LESION = ["log_maskrcnn", "log_yolo", "log_adaptive", "maskrcnn_yolo", "maskrcnn_adaptive", "yolo_adaptive",
@@ -74,6 +76,36 @@ def overlap(a, b):
     return 2 * (a & b).sum() / total if total else 0.0
 
 
+def click_features(ct, labels, x, y, maps, count, yolo, model, smooth_hu, smooth_yolo):
+    """The input of the fusion for one click: candidate pixels, their features, the lesion features and the mask of
+    each method. labels is above 0 in the liver; maps and count come from crossval.maskrcnn_maps."""
+    votes, mean, best = maps
+    liver = labels > 0
+    allowed = liver & (np.clip((ct + 45) / 150, 0, 1) * 255 >= 1)  # non-black in the prepared image
+    maskrcnn = maskrcnn_mask(votes, count, x, y, allowed)
+    adaptive = click.adaptive(ct, labels, x, y, True, model)
+    yolo_here = lits.component_at(yolo >= 0.05, x, y)
+    near = np.array([ct[y, x], ct[y + 1, x], ct[y - 1, x], ct[y, x - 1], ct[y, x + 1]])
+    predicted_mean = float(np.dot(model["mean_coef"], near) + model["mean_bias"])
+    predicted_std = max(float(np.dot(model["std_coef"], [near[0], predicted_mean]) + model["std_bias"]), 1)
+    limit = predicted_mean + 0.5 * predicted_std
+    region = (votes > 0) | adaptive | yolo_here | maskrcnn
+    region[max(y - 2, 0):y + 3, max(x - 2, 0):x + 3] = True
+    region = (cv2.dilate(region.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & allowed
+    rows, cols = np.nonzero(region)
+    scale = max(math.sqrt(maskrcnn.sum() if maskrcnn.any() else adaptive.sum()), 5)
+    columns = [votes, mean, best, yolo, yolo_here, adaptive, np.clip((limit - ct) / predicted_std, -9, 9),
+               np.clip((limit - smooth_hu) / predicted_std, -9, 9), np.clip(ct, -200, 400) / 100, smooth_hu / 100,
+               np.minimum(np.hypot(*(np.indices(ct.shape) - np.array([y, x])[:, None, None])) / scale, 20),
+               gaussian_filter(votes, 2), smooth_yolo, gaussian_filter(adaptive.astype(np.float32), 2)]
+    values = np.stack([c[rows, cols] for c in columns], 1).astype(np.float16)
+    masks = [maskrcnn, adaptive, yolo_here]
+    lesion = [*(math.log1p(m.sum()) for m in (maskrcnn, yolo_here, adaptive)), overlap(maskrcnn, yolo_here),
+              overlap(maskrcnn, adaptive), overlap(yolo_here, adaptive), count, best.max(),
+              yolo[yolo_here].max(initial=0), predicted_mean, predicted_std]
+    return rows, cols, values, lesion, masks
+
+
 def case_features(job, root, out):
     case, soft, model = job
     cv2.setNumThreads(1)
@@ -92,7 +124,7 @@ def case_features(job, root, out):
     for z, nodule, x, y in sorted(lits.load_lesions("8to2" if case in TRAIN else "2to8")[case]):
         if z != current:
             current, ct, labels = z, lits.read_slice(volume, z), lits.read_slice(seg, z)
-            yolo, liver = read(f"yolo/{case}_{z + 1}.png"), labels > 0
+            yolo = read(f"yolo/{case}_{z + 1}.png")
             smooth_hu, smooth_yolo = gaussian_filter(np.clip(ct, -200, 400), 2), gaussian_filter(yolo, 2)
         truth = lits.component_at(labels == 2, x, y)
         if truth.sum() < lits.MIN_LESION_PIXELS:
@@ -100,31 +132,13 @@ def case_features(job, root, out):
         name = f"{case}_{z}_{nodule}"
         votes, mean, best = (read(f"{k}/{name}.png") for k in ("votes", "mean", "best"))
         count = int(archive.read(f"count/{name}.txt")) if f"count/{name}.txt" in names else 0
-        allowed = liver & (np.clip((ct + 45) / 150, 0, 1) * 255 >= 1)  # non-black in the prepared image
-        maskrcnn = maskrcnn_mask(votes, count, x, y, allowed)
-        adaptive = click.adaptive(ct, labels, x, y, True, model)
-        yolo_here = lits.component_at(yolo >= 0.05, x, y)
-        near = np.array([ct[y, x], ct[y + 1, x], ct[y - 1, x], ct[y, x - 1], ct[y, x + 1]])
-        predicted_mean = float(np.dot(model["mean_coef"], near) + model["mean_bias"])
-        predicted_std = max(float(np.dot(model["std_coef"], [near[0], predicted_mean]) + model["std_bias"]), 1)
-        limit = predicted_mean + 0.5 * predicted_std
-        region = (votes > 0) | adaptive | yolo_here | maskrcnn
-        region[max(y - 2, 0):y + 3, max(x - 2, 0):x + 3] = True
-        region = (cv2.dilate(region.astype(np.uint8), np.ones((7, 7), np.uint8)) > 0) & allowed
-        rows, cols = np.nonzero(region)
-        scale = max(math.sqrt(maskrcnn.sum() if maskrcnn.any() else adaptive.sum()), 5)
-        columns = [votes, mean, best, yolo, yolo_here, adaptive, np.clip((limit - ct) / predicted_std, -9, 9),
-                   np.clip((limit - smooth_hu) / predicted_std, -9, 9), np.clip(ct, -200, 400) / 100, smooth_hu / 100,
-                   np.minimum(np.hypot(*(np.indices(ct.shape) - np.array([y, x])[:, None, None])) / scale, 20),
-                   gaussian_filter(votes, 2), smooth_yolo, gaussian_filter(adaptive.astype(np.float32), 2)]
-        pixels.append(np.stack([c[rows, cols] for c in columns], 1).astype(np.float16))
-        masks = [maskrcnn, adaptive, yolo_here]
+        rows, cols, values, lesion, masks = click_features(ct, labels, x, y, (votes, mean, best), count, yolo, model,
+                                                           smooth_hu, smooth_yolo)
+        pixels.append(values)
         targets.append(np.stack([truth[rows, cols]] + [m[rows, cols] for m in masks], 1))
         places.append(np.stack([rows, cols], 1).astype(np.int16))
         starts.append(starts[-1] + len(rows))
-        lesions.append([*(math.log1p(m.sum()) for m in (maskrcnn, yolo_here, adaptive)), overlap(maskrcnn, yolo_here),
-                        overlap(maskrcnn, adaptive), overlap(yolo_here, adaptive), count, best.max(),
-                        yolo[yolo_here].max(initial=0), predicted_mean, predicted_std])
+        lesions.append(lesion)
         info.append([case, z, nodule, x, y, truth.sum(), *(v for m in masks for v in lits.scores(truth, m))])
     np.savez(out / f"{case}.npz", pixels=np.concatenate(pixels), targets=np.concatenate(targets),
              places=np.concatenate(places), starts=starts, lesions=np.array(lesions, np.float32), info=np.array(info))
@@ -404,21 +418,34 @@ def develop(args):
         np.savez(args.out / f"develop_{name}.npz", info=data.info, scores=scores)
 
 
+def final(args):
+    """The fusion trained on all training cases, with its threshold from cross-validation."""
+    folder, groups, curves = args.out / "features", folds(), []
+    for k, group in enumerate(groups):
+        data = Data(folder, group)
+        model = make(args.method).fit(Data(folder, sum((g for j, g in enumerate(groups) if j != k), [])))
+        curves.append(curve(data, model.predict(data)))
+    threshold = best_threshold(curves)
+    print(f"threshold {threshold:.2f}")
+    return make(args.method).fit(Data(folder, TRAIN)), threshold
+
+
+def export(args):
+    """The final gradient boosting classifier, for the website."""
+    import joblib
+    model, threshold = final(args)
+    joblib.dump({"classifier": model.model, "threshold": threshold}, BOOSTING, compress=3)
+
+
 def test(args):
-    folder, groups = args.out / "features", folds()
+    folder = args.out / "features"
     target = Data(args.out / "features_test", TEST)
     cases, baseline = target.info[:, 0], target.score("maskrcnn")
     if args.method == "vote":
         scores = vote(target)
     else:
-        curves = []
-        for k, group in enumerate(groups):
-            data = Data(folder, group)
-            model = make(args.method).fit(Data(folder, sum((g for j, g in enumerate(groups) if j != k), [])))
-            curves.append(curve(data, model.predict(data)))
-        threshold = best_threshold(curves)
-        print(f"threshold {threshold:.2f}")
-        scores = target.masks_to_scores(make(args.method).fit(Data(folder, TRAIN)).predict(target), threshold)
+        model, threshold = final(args)
+        scores = target.masks_to_scores(model.predict(target), threshold)
     print(f"{len(cases)} lesions")
     for method in METHODS:
         report(method, cases, target.score(method), baseline)
@@ -431,7 +458,7 @@ def test(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=["features", "develop", "test"])
+    ap.add_argument("step", choices=["features", "develop", "test", "export"])
     ap.add_argument("--lits")
     ap.add_argument("--out", type=Path, default=Path("results/crossval"))
     ap.add_argument("--test", action="store_true", help="features of the test cases")

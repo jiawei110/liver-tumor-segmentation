@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>肝腫瘤圈選系統</title>
+<style>
+:root { color-scheme: dark; --bg: #14161b; --panel: #1e2129; --line: #343946; --text: #e8eaf0; --soft: #a3a9b8; --main: #8d84d8; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; }
+header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; padding: 14px 20px; border-bottom: 1px solid var(--line); }
+h1 { font-size: 20px; margin: 0; }
+h2 { font-size: 15px; margin: 0 0 8px; }
+header p { margin: 0; color: var(--soft); font-size: 14px; }
+main { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px; max-width: 1160px; margin: 0 auto; padding: 20px; }
+#drop { grid-column: 1 / -1; border: 2px dashed var(--line); border-radius: 10px; padding: 64px 20px; text-align: center; }
+#drop.over { border-color: var(--main); }
+#view { position: relative; width: 100%; max-width: min(100%, calc(100vh - 190px)); min-width: 280px; aspect-ratio: 1; margin: 0 auto; background: #000; cursor: crosshair; touch-action: manipulation; }
+#view img { position: absolute; inset: 0; width: 100%; height: 100%; user-select: none; -webkit-user-drag: none; }
+#view.busy { cursor: progress; }
+#slider { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; margin-top: 12px; }
+input[type=range] { width: 100%; accent-color: var(--main); }
+output { font-variant-numeric: tabular-nums; min-width: 76px; text-align: right; }
+aside section { background: var(--panel); border-radius: 10px; padding: 14px; margin-bottom: 14px; }
+button, .button, select { display: block; width: 100%; min-height: 40px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 7px; background: #2a2e39; color: var(--text); font: inherit; text-align: center; text-decoration: none; cursor: pointer; }
+button:hover:enabled, .button:hover { border-color: var(--main); }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 2px solid var(--main); outline-offset: 2px; }
+.main { background: #5d54a8; border-color: #5d54a8; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+section > * + * { margin-top: 8px; }
+label { display: block; font-size: 14px; color: var(--soft); }
+label.check { color: var(--text); }
+#slider button { width: 40px; }
+#drop .button { display: inline-block; width: auto; padding: 8px 24px; margin-top: 8px; }
+#note { min-height: 24px; margin: 10px 0 0; text-align: center; }
+#marks { display: flex; flex-wrap: wrap; gap: 6px; max-height: 130px; overflow: auto; }
+#marks button { width: auto; min-height: 32px; padding: 2px 10px; font-size: 14px; }
+progress { width: 100%; accent-color: var(--main); }
+.soft { color: var(--soft); font-size: 14px; }
+@media (max-width: 800px) { main { grid-template-columns: minmax(0, 1fr); padding: 12px; } #view { max-width: 100%; } }
+</style>
+</head>
+<body>
+<header><h1>肝腫瘤圈選系統</h1><p>僅供研究使用，不可用於醫療診斷</p></header>
+<main>
+  <div id="drop">
+    <p>把 CT 檔案拖到這裡，或選擇檔案（.nii、.nii.gz）</p>
+    <label class="button main" for="file">選擇檔案</label>
+    <input id="file" type="file" accept=".nii,.gz" hidden>
+    <p id="uploading" class="soft" role="status"></p>
+  </div>
+  <div id="work" hidden>
+    <div id="view"><img id="ct" alt="CT 切片" draggable="false"><img id="liver" alt="" draggable="false" hidden><img id="tumor" alt="" draggable="false"></div>
+    <div id="slider"><button id="previous" aria-label="上一張">‹</button><input id="z" type="range" min="0" aria-label="切片"><button id="next" aria-label="下一張">›</button></div>
+    <p id="note" role="status"></p>
+  </div>
+  <aside hidden>
+    <section>
+      <h2 id="name"></h2>
+      <div>切片 <output id="number"></output></div>
+      <div>本張腫瘤面積 <output id="area"></output></div>
+    </section>
+    <section>
+      <h2>點擊圈選</h2>
+      <p class="soft">直接點擊影像中的腫瘤</p>
+      <label for="method">方法</label>
+      <select id="method">
+        <option value="fusion">逐像素融合（建議）</option>
+        <option value="maskrcnn">改良式 Mask R-CNN</option>
+        <option value="adaptive">自適應二值化</option>
+        <option value="yolo">YOLOv8</option>
+      </select>
+      <div class="pair"><button id="undo">復原</button><button id="clear">清除本張</button></div>
+    </section>
+    <section>
+      <h2>自動偵測</h2>
+      <div class="pair"><button id="detect">本張切片</button><button id="all">整份掃描</button></div>
+      <progress id="progress" hidden></progress>
+    </section>
+    <section>
+      <h2>顯示</h2>
+      <select id="window" aria-label="對比">
+        <option value="40,400">腹部（40 / 400）</option>
+        <option value="30,150">肝臟（30 / 150）</option>
+      </select>
+      <label class="check"><input id="show" type="checkbox"> 顯示肝臟範圍</label>
+      <p class="soft">脊椎應在下方、肝臟在左側。方向不對時請先翻轉，翻轉會清除已圈選的結果。</p>
+      <div class="pair"><button data-axis="0">上下翻轉</button><button data-axis="1">左右翻轉</button></div>
+    </section>
+    <section>
+      <h2>已圈選的切片</h2>
+      <div id="marks"></div>
+      <a id="save" class="button main">下載遮罩</a>
+      <button id="other">開啟其他檔案</button>
+    </section>
+  </aside>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+let id = null, z = 0, version = 0, busy = false, timer = null, shown = 0;
+const url = path => `/api/scan/${id}/${path}`;
+
+async function send(path, body) {
+  const reply = await fetch(url(path), {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await reply.json().catch(() => ({}));
+  if (!reply.ok) throw Error(data.error || (reply.status === 404 ? "這份掃描已不在記憶體中，請重新開啟檔案" : "處理時發生錯誤"));
+  return data;
+}
+
+function fill(data) {
+  if (data.z !== undefined && data.z === z) $("area").textContent = data.pixels ? `${data.area} mm²` : "–";
+  $("marks").replaceChildren(...data.marked.map(k => {
+    const b = document.createElement("button");
+    b.textContent = k + 1;
+    b.setAttribute("aria-label", `前往第 ${k + 1} 張`);
+    b.onclick = () => go(k);
+    return b;
+  }));
+  if (!data.marked.length) $("marks").textContent = "還沒有";
+  const p = data.progress, running = Boolean(p && p.running);
+  $("progress").hidden = !running;
+  if (running) { $("progress").max = p.total; $("progress").value = p.done; }
+  for (const b of document.querySelectorAll("#undo,#clear,#detect,#all,[data-axis]")) b.disabled = running;
+  if (running && !timer) timer = setInterval(poll, 1000);
+  if (!running && timer) {
+    clearInterval(timer);
+    timer = null;
+    pictures();
+    $("note").textContent = p.error ? "自動偵測時發生錯誤" : `掃描完成，${data.marked.length} 張切片有圈選結果`;
+  }
+}
+
+async function poll() {
+  const reply = await fetch(url(z)).catch(() => null);
+  if (reply && reply.ok) fill(await reply.json());
+}
+
+function pictures() {
+  const [level, width] = $("window").value.split(",");
+  version++;
+  $("ct").src = url(`${z}/image.png?level=${level}&width=${width}&v=${version}`);
+  $("tumor").src = url(`${z}/tumor.png?v=${version}`);
+  $("liver").hidden = !$("show").checked;
+  if ($("show").checked) $("liver").src = url(`${z}/liver.png?v=${version}`);
+}
+
+function go(k) {
+  z = Math.max(0, Math.min(Number($("z").max), k));
+  $("z").value = z;
+  $("number").textContent = `${z + 1} / ${Number($("z").max) + 1}`;
+  $("note").textContent = "";
+  clearTimeout(shown);
+  shown = setTimeout(() => { pictures(); poll(); }, 40);
+}
+
+async function act(path, body, waiting) {
+  if (busy) return;
+  busy = true;
+  $("view").classList.add("busy");
+  $("note").textContent = waiting || "";
+  try {
+    const data = await send(path, body);
+    $("note").textContent = data.note || "";
+    fill(data);
+    pictures();
+  } catch (error) { $("note").textContent = error.message; }
+  busy = false;
+  $("view").classList.remove("busy");
+}
+
+async function open(file) {
+  if (!file) return;
+  $("uploading").textContent = `正在讀取 ${file.name}…`;
+  const form = new FormData();
+  form.append("file", file);
+  try {
+    const reply = await fetch("/api/scan", {method: "POST", body: form}), data = await reply.json();
+    if (!reply.ok) throw Error(data.error);
+    id = data.id;
+    $("name").textContent = data.name;
+    $("z").max = data.slices - 1;
+    $("save").href = url("mask.nii.gz");
+    $("drop").hidden = true;
+    $("work").hidden = document.querySelector("aside").hidden = false;
+    fill(data);
+    go(Math.floor(data.slices / 2));
+    $("uploading").textContent = "";
+  } catch (error) { $("uploading").textContent = error.message || "無法開啟檔案"; }
+  $("file").value = "";
+}
+
+$("file").onchange = e => open(e.target.files[0]);
+$("drop").ondragover = e => { e.preventDefault(); $("drop").classList.add("over"); };
+$("drop").ondragleave = () => $("drop").classList.remove("over");
+$("drop").ondrop = e => { e.preventDefault(); $("drop").classList.remove("over"); open(e.dataTransfer.files[0]); };
+$("z").oninput = () => go(Number($("z").value));
+$("previous").onclick = () => go(z - 1);
+$("next").onclick = () => go(z + 1);
+$("view").addEventListener("wheel", e => { e.preventDefault(); go(z + Math.sign(e.deltaY)); }, {passive: false});
+$("view").onclick = e => {
+  const box = $("view").getBoundingClientRect(), at = (v, start, size) => Math.max(1, Math.min(510, Math.floor((v - start) / size * 512)));
+  act("click", {z, x: at(e.clientX, box.left, box.width), y: at(e.clientY, box.top, box.height), method: $("method").value}, "圈選中…");
+};
+$("undo").onclick = () => act("undo", {z});
+$("clear").onclick = () => act("clear", {z});
+$("detect").onclick = () => act("detect", {z}, "偵測中…");
+$("all").onclick = () => act("detect-all", {}, "整份掃描進行中…");
+$("window").onchange = $("show").onchange = pictures;
+for (const b of document.querySelectorAll("[data-axis]")) b.onclick = () => act("flip", {axis: Number(b.dataset.axis)});
+$("other").onclick = () => { clearInterval(timer); timer = null; id = null; $("drop").hidden = false; $("work").hidden = document.querySelector("aside").hidden = true; };
+</script>
+</body>
+</html>
