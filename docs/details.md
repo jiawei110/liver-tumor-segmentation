@@ -5,7 +5,6 @@ The full results, methods, limits and steps to reproduce them. For a short overv
 - [New pixel-wise fusion (December 2026)](#new-pixel-wise-fusion-december-2026)
 - [Click-anchored and standard Mask R-CNN (December 2026)](#click-anchored-and-standard-mask-r-cnn-december-2026)
 - [Rebuild from the report (December 2026)](#rebuild-from-the-report-december-2026)
-- [YOLOv8 for the fully automatic setting (December 2026)](#yolov8-for-the-fully-automatic-setting-december-2026)
 - [Liver network (December 2026)](#liver-network-december-2026)
 - [Website (December 2026)](#website-december-2026)
 - [Reproduce the scores](#reproduce-the-scores)
@@ -128,22 +127,6 @@ What the report does not say, and what we did:
 - **Orientation.** LiTS17 stores cases 0-52 and 68-82 upside down compared with the training cases (68-82 also left to right), so they are turned before prediction. We found this after the first test. Before this correction the fusion scored 0.729 and Mask R-CNN 0.756. No other setting was changed after seeing the test scores.
 - Each network was trained once, with one random seed.
 
-## YOLOv8 for the fully automatic setting (December 2026)
-
-The original YOLOv8 weights of this setting are lost, but their predictions survive. We trained the network again on cases 0-102 (92 cases with lesions, 100 epochs, about 1.5 hours), with cases 86 and 90 for validation. **This is a new network, not the original one.**
-
-Scores on cases 103-130 (7,598 lesions of 23 cases):
-
-| YOLOv8 | Precision | Recall | F-measure | Dice |
-|---|---|---|---|---|
-| **Original, from its saved predictions** | **0.570** | **0.674** | **0.618** | **0.559** |
-| Trained again in 2026 | 0.496 | 0.703 | 0.582 | 0.534 |
-
-- **The new network scores 0.036 lower in F-measure** (95% interval -0.063 to +0.004, resampling cases). With 23 test cases, the interval does not rule out equal scores.
-- It finds more of each tumour (recall +0.029) but marks more healthy tissue (precision -0.074).
-- The training settings come from another surviving YOLOv8 run of the project, so they may differ from the original ones. We trained once, with one random seed, and changed nothing after seeing the test scores.
-- As in the original evaluation, the liver outline comes from the labels, and only the predicted region at the lesion's centre point is scored. False detections elsewhere do not lower these scores.
-
 ## Liver network (December 2026)
 
 We trained the liver network of the 20% training split again. It is a U-Net whose only input is a CT slice. It uses no clicked point and no labels when it runs.
@@ -189,16 +172,18 @@ Use a separate Python environment, because the website does not need TensorFlow.
 
 They are in the [2026 weights release](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026).
 
-**Accuracy without labels.** All other scores on this page use the liver outline of the dataset. The website has to find the liver itself, so we measured what that costs, on 1,500 random lesions of the test cases 0-102:
+**Accuracy without labels.** All other scores on this page use the liver outline of the dataset. The website has to find the liver itself, so we measured what that costs, on the same 92 test cases (9,298 lesions):
 
 | Liver outline for the new fusion | Precision | Recall | F-measure |
 |---|---|---|---|
-| **Found by the network, as on the website** | **0.713** | **0.827** | **0.765** |
-| From the labels | 0.733 | 0.843 | 0.784 |
+| **Found by the network, as on the website** | **0.712** | **0.823** | **0.764** |
+| From the labels | 0.734 | 0.840 | 0.783 |
 
 - The liver network leaves out part of the tumours, so the website fills gaps in its outline. This was tuned on the validation cases 86 and 90.
-- It refuses clicks far from the liver, which happened for 0.7% of the lesions. They count as 0 in the table.
+- It refuses clicks far from the liver, which happened for 0.8% of the lesions. They count as 0 in the table.
 - The click is still the centre point from the labels. We have not measured the automatic detection with the liver network.
+
+**Automatic detection.** The website uses a YOLOv8 network that we trained again on cases 0-102, because the original weights are lost. With the liver outline from the labels, it reaches an F-measure of 0.582 on cases 103-130 (precision 0.496, recall 0.703). The original network reaches 0.617. The training settings come from another surviving YOLOv8 run of the project, so they may differ from the original ones.
 
 ## Reproduce the scores
 
@@ -329,6 +314,19 @@ These original scores contain evaluation errors, described [below](#four-errors-
 | ResUNet | 0.562 | 0.496 | 0.527 | reproduced |
 | UNet++ | 0.528 | 0.413 | 0.464 | reproduced |
 
+The slice offset, described [below](#four-errors-in-the-original-evaluation), lowered the scores of U-Net, ResUNet and UNet++. With this error corrected, and with the threshold that gives each network its best F-measure on these cases, the original networks score:
+
+| Method | Threshold | Precision | Recall | F-measure | Dice | YOLOv8 is ahead in F-measure by (95% interval) |
+|---|---|---|---|---|---|---|
+| **YOLOv8**, saved predictions | | **0.570** | **0.673** | **0.617** | **0.559** | |
+| U-Net | 0.1 | 0.549 | 0.643 | 0.592 | 0.548 | +0.026 (+0.007 to +0.047) |
+| ResUNet | 0.1 | 0.527 | 0.660 | 0.586 | 0.543 | +0.032 (+0.012 to +0.069) |
+| SE-ResNet152 U-Net | 0.2 | 0.535 | 0.608 | 0.569 | 0.533 | +0.049 (+0.018 to +0.102) |
+| UNet++ | 0.1 | 0.507 | 0.534 | 0.520 | 0.491 | +0.098 (+0.059 to +0.164) |
+
+- **YOLOv8 is ahead of all four networks**, and none of the intervals includes 0. They come from resampling the 23 test cases. Differences are computed before rounding.
+- **This holds for the original YOLOv8 only.** The network [trained again in 2026](#website-december-2026) scores 0.582, below the corrected U-Net and ResUNet.
+
 ### Adaptive thresholding alone (test on 103-130)
 
 The report gives no separate score for this method.
@@ -384,7 +382,7 @@ The original files cannot be recovered. All of them now have a replacement made 
 | Regression and HU values of adaptive thresholding for the 20% training split | done |
 | YOLOv8 weights and predictions, 20% training split | done |
 | Mask R-CNN weights for the 20% training split, and its score threshold | done |
-| YOLOv8 weights, 80% training split (the saved predictions are here) | done: [trained again](#yolov8-for-the-fully-automatic-setting-december-2026), F-measure 0.582 instead of 0.618 |
+| YOLOv8 weights, 80% training split (the saved predictions are here) | done: [trained again](#website-december-2026), F-measure 0.582 instead of 0.617 |
 | Source code of the final website | done: [new basic version](#website-december-2026), not the original design |
 
 Some original Mask R-CNN weights survive. Their training notebook used cases up to 113, which include all test cases of the 20% setting, so they were not used.

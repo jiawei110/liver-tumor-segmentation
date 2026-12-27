@@ -34,7 +34,7 @@ The program behind the original fusion is lost. We rebuilt it from the report an
 | U-Net, original weights, evaluation errors corrected | 0.488 | 0.671 | 0.565 |
 | YOLOv8 | 0.443 | 0.557 | 0.493 |
 
-The gain of the new fusion over the improved Mask R-CNN is +0.026 (95% interval +0.016 to +0.036).
+The gain of the new fusion over the improved Mask R-CNN is +0.026 (95% interval +0.016 to +0.036; computed before rounding).
 
 **Why the improved Mask R-CNN is better.** A standard Mask R-CNN does not know where the doctor clicked, so it searches the whole image and often finds nothing at that point.
 
@@ -62,9 +62,20 @@ Notes on all scores of this section:
 | One click, about 20% of the cases for training | **Fusion of the three methods** | **0.711** | **0.742** | **0.726** |
 | | U-Net | 0.463 | 0.650 | 0.540 |
 | Fully automatic, about 80% of the cases for training | **YOLOv8** | **0.570** | **0.673** | **0.617** |
-| | U-Net | 0.536 | 0.630 | 0.579 |
 
 The original fusion score cannot be checked, because its files are lost. We also found [four errors in the original evaluation](docs/details.md#four-errors-in-the-original-evaluation). The table shows the scores as reported.
+
+**YOLOv8 is the best network for the fully automatic setting, also after correcting these errors.** Tested on 23 cases (7,598 lesions):
+
+| Network | Precision | Recall | F-measure | YOLOv8 is ahead by (95% interval) |
+|---|---|---|---|---|
+| **YOLOv8** | **0.570** | **0.673** | **0.617** | |
+| U-Net | 0.549 | 0.643 | 0.592 | +0.026 (+0.007 to +0.047) |
+| ResUNet | 0.527 | 0.660 | 0.586 | +0.032 (+0.012 to +0.069) |
+| SE-ResNet152 U-Net | 0.535 | 0.608 | 0.569 | +0.049 (+0.018 to +0.102) |
+| UNet++ | 0.507 | 0.534 | 0.520 | +0.098 (+0.059 to +0.164) |
+
+The YOLOv8 scores come from the saved predictions of the original network, whose weights are lost. The replacement weights from 2026 [score lower (0.582)](docs/details.md#website-december-2026).
 
 ## Try it
 
