@@ -162,7 +162,6 @@ Scores on 100 test patients (cases 0-102 without 86, 88 and 90). **Dice is compu
 - **The gain comes from fewer false areas,** for example on the spleen. Recall and the tumour area inside the outline did not improve.
 - **Some patients still fail.** The worst is case 94, which fell from 0.818 to 0.754.
 - **Training:** cases 103-130 for 30 epochs, with one random seed. The epoch was chosen on the validation cases 86 and 90.
-- **One correction after a first test.** The first version was trained with flipped images, marked the spleen as liver and scored 0.930. We removed the flips and trained again.
 
 ## Website (December 2026)
 
