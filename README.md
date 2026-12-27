@@ -75,6 +75,6 @@ pip install -r requirements.txt
 python rebuild.py score --lits /path/to/LITS17
 ```
 
-- Weights: [rebuilt in 2026](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026) (YOLOv8 and the improved Mask R-CNN) and [original](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-v1) (U-Net family)
+- Weights: [rebuilt in 2026](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026) (YOLOv8 for both settings and the improved Mask R-CNN) and [original](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-v1) (U-Net family)
 - [All steps to reproduce the scores](docs/details.md#reproduce-the-scores), including the new fusion
 - [What each file does](docs/details.md#files)

@@ -5,6 +5,7 @@ The full results, methods, limits and steps to reproduce them. For a short overv
 - [New pixel-wise fusion (December 2026)](#new-pixel-wise-fusion-december-2026)
 - [Click-anchored and standard Mask R-CNN (December 2026)](#click-anchored-and-standard-mask-r-cnn-december-2026)
 - [Rebuild from the report (December 2026)](#rebuild-from-the-report-december-2026)
+- [YOLOv8 for the fully automatic setting (December 2026)](#yolov8-for-the-fully-automatic-setting-december-2026)
 - [Reproduce the scores](#reproduce-the-scores)
 - [Files](#files)
 - [Original results from the report](#original-results-from-the-report)
@@ -125,6 +126,22 @@ What the report does not say, and what we did:
 - **Orientation.** LiTS17 stores cases 0-52 and 68-82 upside down compared with the training cases (68-82 also left to right), so they are turned before prediction. We found this after the first test. Before this correction the fusion scored 0.729 and Mask R-CNN 0.756. No other setting was changed after seeing the test scores.
 - Each network was trained once, with one random seed.
 
+## YOLOv8 for the fully automatic setting (December 2026)
+
+The original YOLOv8 weights of this setting are lost, but their predictions survive. We trained the network again on cases 0-102 (92 cases with lesions, 100 epochs, about 1.5 hours), with cases 86 and 90 for validation. **This is a new network, not the original one.**
+
+Scores on cases 103-130 (7,598 lesions of 23 cases):
+
+| YOLOv8 | Precision | Recall | F-measure | Dice |
+|---|---|---|---|---|
+| **Original, from its saved predictions** | **0.570** | **0.674** | **0.618** | **0.559** |
+| Trained again in 2026 | 0.496 | 0.703 | 0.582 | 0.534 |
+
+- **The new network scores 0.036 lower in F-measure** (95% interval -0.063 to +0.004, resampling cases). With 23 test cases, the interval does not rule out equal scores.
+- It finds more of each tumour (recall +0.029) but marks more healthy tissue (precision -0.074).
+- The training settings come from another surviving YOLOv8 run of the project, so they may differ from the original ones. We trained once, with one random seed, and changed nothing after seeing the test scores.
+- As in the original evaluation, the liver outline comes from the labels, and only the predicted region at the lesion's centre point is scored. False detections elsewhere do not lower these scores.
+
 ## Reproduce the scores
 
 Run all commands in the main folder of the repository.
@@ -150,7 +167,7 @@ python evaluate.py --lits /path/to/LITS17 --weights /path/to/weights --run unet_
 python rebuild.py score --lits /path/to/LITS17
 ```
 
-To repeat the predictions or the training, first run `pip install ultralytics==8.2.90`, which also installs PyTorch. Then run the commands below. You can skip the two `train` commands if you use the [rebuilt weights](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026); the release page says where to put the files.
+To repeat the predictions or the training, first run `pip install ultralytics==8.2.90 dill==0.4.1`, which also installs PyTorch. The rebuilt YOLOv8 weights do not load without `dill`. Then run the commands below. You can skip the two `train` commands if you use the [rebuilt weights](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026); the release page says where to put the files.
 
 ```
 python rebuild.py prepare --lits /path/to/LITS17
@@ -184,6 +201,14 @@ python rebuild.py score --lits /path/to/LITS17 --out results/standard/region
 python rebuild.py score --lits /path/to/LITS17 --out results/standard/merge
 ```
 
+8. To score the YOLOv8 network trained again for the fully automatic setting, run the first command. It needs no weights. To repeat the training, first do the `prepare` command of step 5, then run the other two. To skip the training, use the [rebuilt weights](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026).
+
+```
+python evaluate_click.py --lits /path/to/LITS17 --method yolo --labels data/rebuild/yolo_8to2_seed0.zip
+python rebuild.py train --mode 8to2 --out results/yolo_8to2
+python rebuild.py predict --mode 8to2 --out results/yolo_8to2
+```
+
 ## Files
 
 | File | Purpose |
@@ -200,7 +225,7 @@ python rebuild.py score --lits /path/to/LITS17 --out results/standard/merge
 | `data/lesions_test.csv`, `data/lesions_train.csv` | lesion centre points (the "click" of the doctor), made from the LiTS17 labels |
 | `data/lesions_adaptive_test.csv` | the points used for adaptive thresholding |
 | `data/yolo_8to2_labels.zip` | YOLOv8 predictions for cases 103-130 |
-| `data/rebuild/` | regression, merging rule and predictions of the rebuild |
+| `data/rebuild/` | regression, merging rule and predictions of the rebuild; `yolo_8to2_seed0.zip` is for cases 103-130 |
 | `data/standard/` | scores of the click-anchored and the standard Mask R-CNN for every lesion |
 | `data/fusion/` | scores of the new fusion and Mask R-CNN for every lesion, in the test and in cross-validation |
 | `data/runs.json` | weight file, settings and reported scores of every run |
@@ -292,7 +317,7 @@ These parts of the project cannot be recovered.
 | Regression and HU values of adaptive thresholding for the 20% training split | done |
 | YOLOv8 weights and predictions, 20% training split | done |
 | Mask R-CNN weights for the 20% training split, and its score threshold | done |
-| YOLOv8 weights, 80% training split (the saved predictions are here) | not started |
-| Source code of the final website | not started |
+| YOLOv8 weights, 80% training split (the saved predictions are here) | done: [trained again](#yolov8-for-the-fully-automatic-setting-december-2026), F-measure 0.582 instead of 0.618 |
+| Source code of the final website | in progress |
 
 Some original Mask R-CNN weights survive. Their training notebook used cases up to 113, which include all test cases of the 20% setting, so they were not used.

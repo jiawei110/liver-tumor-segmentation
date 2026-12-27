@@ -61,10 +61,10 @@ def yolo_mask(archive, case, z):
 
 
 def run_case(args):
-    root, case, lesions, method, fixed = args
+    root, case, lesions, method, fixed, labels_zip = args
     cv2.setNumThreads(1)
     volume, seg = lits.open_case(root, case)
-    archive = zipfile.ZipFile(LABELS) if method == "yolo" else None
+    archive = zipfile.ZipFile(labels_zip) if method == "yolo" else None
     rows, current = [], None
     for z, nodule, x, y in sorted(lesions):
         if z != current:
@@ -86,12 +86,13 @@ def main():
     ap.add_argument("--lits", required=True, help="folder with volume-N.nii and segmentation-N.nii")
     ap.add_argument("--method", required=True, choices=["adaptive", "yolo"])
     ap.add_argument("--fixed", action="store_true", help="adaptive only: use the true HU values (see README)")
+    ap.add_argument("--labels", default=LABELS, help="yolo only: another file of predictions, made by rebuild.py predict")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="results")
     args = ap.parse_args()
 
     lesions = lits.load_lesions("8to2", "lesions_adaptive_test.csv" if args.method == "adaptive" else None)
-    jobs = [(args.lits, c, lesions[c], args.method, args.fixed) for c in lits.cases("8to2")]
+    jobs = [(args.lits, c, lesions[c], args.method, args.fixed, args.labels) for c in lits.cases("8to2")]
     with ProcessPoolExecutor(args.workers) as pool:
         rows = [row for part in pool.map(run_case, jobs) for row in part]
     out = Path(args.out)

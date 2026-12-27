@@ -95,8 +95,18 @@ def prepare(args):
     print({s: len(list((out / "images" / s).iterdir())) for s in ("train", "val", "test")}, "slices")
 
 
+def swapped(args):
+    """data.yaml of the opposite split: train on 0-102, test on 103-130. The images are the same."""
+    args.out.mkdir(parents=True, exist_ok=True)
+    path = args.out / "data.yaml"
+    path.write_text(f"path: {args.images.resolve()}\ntrain: images/test\nval: images/val\nnames:\n  0: tumor\n")
+    return path
+
+
 def train(args):
     from ultralytics import YOLO
+    if args.mode == "8to2":
+        args.data = swapped(args)
     # Settings from a surviving training run of the project.
     YOLO(args.start).train(
         data=str(args.data or args.out / "yolo" / "data.yaml"), epochs=args.epochs, imgsz=512, batch=args.batch, seed=args.seed,
@@ -107,7 +117,8 @@ def train(args):
 def predict(args):
     from ultralytics import YOLO
     model = YOLO(args.out / "runs" / f"seed{args.seed}" / "weights" / "best.pt")
-    images = sorted((args.out / "yolo" / "images" / "test").glob("*.png"))
+    folder = args.images / "images" / "train" if args.mode == "8to2" else args.out / "yolo" / "images" / "test"
+    images = sorted(folder.glob("*.png"))
     with zipfile.ZipFile(args.out / f"yolo_seed{args.seed}.zip", "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for i in range(0, len(images), 32):
             batch = images[i:i + 32]
@@ -191,11 +202,16 @@ def main():
     ap.add_argument("--out", type=Path, default=Path("results/rebuild"))
     ap.add_argument("--start", default="yolov8m-seg.pt", help="weights that YOLOv8 training starts from")
     ap.add_argument("--data", type=Path, help="another data.yaml for YOLOv8")
+    ap.add_argument("--mode", choices=["2to8", "8to2"], default="2to8",
+                    help="8to2: YOLOv8 for the fully automatic setting (train and predict only)")
+    ap.add_argument("--images", type=Path, default=Path("results/rebuild/yolo"), help="8to2: images made by prepare")
     ap.add_argument("--epochs", type=int, default=100)
     ap.add_argument("--batch", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=4)
     args = ap.parse_args()
+    if args.mode == "8to2" and args.step not in ("train", "predict"):
+        ap.error("--mode 8to2 is for train and predict; score it with evaluate_click.py --labels")
     if args.step in ("prepare", "score") and not args.lits:
         ap.error("--lits is needed for this step")
     globals()[args.step](args)
