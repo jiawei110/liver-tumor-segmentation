@@ -6,7 +6,8 @@ python rebuild.py prepare --lits LITS17      images and labels for YOLOv8, regre
 python rebuild.py train                      YOLOv8
 python rebuild.py predict                    YOLOv8 predictions for the test cases
 (train Mask R-CNN with rebuild_maskrcnn.py)
-python rebuild.py score --lits LITS17        adaptive thresholding, YOLOv8, Mask R-CNN and their fusion
+python rebuild.py score --lits LITS17        adaptive thresholding, YOLOv8, Mask R-CNN and their fusion,
+                                             and the outlines of the new pixel-wise fusion (made by fusion.py)
 
 "score" also works alone: it then uses the regression and the predictions in data/rebuild.
 """
@@ -28,6 +29,7 @@ VAL = [86, 90]
 TRAIN = lits.cases("8to2")
 TEST = [c for c in lits.cases("2to8") if c not in VAL]
 CONFIDENCE = 0.05  # from a surviving script of the project
+PIXEL_FUSION = Path(__file__).parent / "data" / "fusion" / "test_masks.zip"
 LARGE = 1000  # pixels; above this the report prefers YOLOv8
 
 
@@ -147,10 +149,10 @@ def maskrcnn_mask(archive, case, z, nodule):
     return cv2.imdecode(np.frombuffer(data, np.uint8), cv2.IMREAD_GRAYSCALE) > 0
 
 
-def score_case(case, root, labels_zip, masks_zip, model):
+def score_case(case, root, labels_zip, masks_zip, fusion_zip, model):
     cv2.setNumThreads(1)
     volume, seg = lits.open_case(root, case)
-    archive, masks = zipfile.ZipFile(labels_zip), zipfile.ZipFile(masks_zip)
+    archive, masks, pixel_fusion = (zipfile.ZipFile(f) for f in (labels_zip, masks_zip, fusion_zip))
     rows, current = [], None
     for z, nodule, x, y in sorted(lits.load_lesions("2to8")[case]):
         if z != current:
@@ -164,8 +166,9 @@ def score_case(case, root, labels_zip, masks_zip, model):
         yolo = lits.component_at(outlines, x, y)
         maskrcnn = lits.upright(maskrcnn_mask(masks, case, z, nodule), case)
         fused, source = fuse(adaptive, yolo, maskrcnn)
+        new = maskrcnn_mask(pixel_fusion, case, z, nodule)
         rows.append([case, z, nodule, int(truth.sum()), int(adaptive.sum()), source]
-                    + [v for m in (original, adaptive, yolo, maskrcnn, fused) for v in lits.scores(truth, m)])
+                    + [v for m in (original, adaptive, yolo, maskrcnn, fused, new) for v in lits.scores(truth, m)])
     return rows
 
 
@@ -178,10 +181,10 @@ def score(args):
     args.out.mkdir(parents=True, exist_ok=True)
     model = json.loads(built(args, "regression.json").read_text())
     job = partial(score_case, root=args.lits, labels_zip=built(args, f"yolo_seed{args.seed}.zip"),
-                  masks_zip=built(args, f"maskrcnn_seed{args.seed}.zip"), model=model)
+                  masks_zip=built(args, f"maskrcnn_seed{args.seed}.zip"), fusion_zip=args.pixel_fusion or PIXEL_FUSION, model=model)
     with ProcessPoolExecutor(args.workers) as pool:
         rows = [r for part in pool.map(job, args.cases or TEST) for r in part]
-    methods = ["adaptive_original_coefficients", "adaptive", "yolo", "maskrcnn", "fusion"]
+    methods = ["adaptive_original_coefficients", "adaptive", "yolo", "maskrcnn", "fusion", "pixel_fusion"]
     part = "_part" if args.cases else ""
     with open(args.out / f"scores_seed{args.seed}{part}.csv", "w", newline="") as f:
         w = csv.writer(f)
@@ -192,6 +195,7 @@ def score(args):
     print(f"{len(rows)} lesions; dice, precision, recall, F of the averages")
     for method, (d, p, r) in zip(methods, values):
         print(f"{method}: {d:.4f} {p:.4f} {r:.4f} {2 * p * r / (p + r):.4f}")
+    print("pixel_fusion outlines:", args.pixel_fusion or "data/fusion/test_masks.zip (published)")
     sources = [r[5] for r in rows]
     print({s: sources.count(s) for s in sorted(set(sources))})
 
@@ -211,11 +215,15 @@ def main():
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--cases", type=int, nargs="*", choices=TEST, metavar="N", help="score only these test cases (for a quick check)")
+    ap.add_argument("--pixel-fusion", type=Path, metavar="ZIP",
+                    help="score: outlines of the new fusion made by fusion.py masks (default: the published ones)")
     args = ap.parse_args()
     if args.mode == "8to2" and args.step not in ("train", "predict"):
         ap.error("--mode 8to2 is for train and predict; score it with evaluate_click.py --labels")
     if args.step in ("prepare", "score") and not args.lits:
         ap.error("--lits is needed for this step")
+    if args.pixel_fusion and not args.pixel_fusion.is_file():
+        ap.error(f"--pixel-fusion: {args.pixel_fusion} not found")
     globals()[args.step](args)
 
 

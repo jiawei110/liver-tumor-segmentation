@@ -75,6 +75,7 @@ def main():
     ap.add_argument("--upright", action="store_true",
                     help="turn the scans of cases 0-52 and 68-82 like the others before prediction (see docs/details.md)")
     ap.add_argument("--cases", type=int, nargs="*", help="only these cases (for a quick check)")
+    ap.add_argument("--skip", type=int, nargs="*", default=[], help="leave out these cases")
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--out", default="results", help="folder for the per-lesion csv files")
     args = ap.parse_args()
@@ -89,7 +90,7 @@ def main():
     thresholds = [r["threshold"] for r in run["reported"]]
     selected = [c for c in lits.cases(run["mode"])
                 if c <= run.get("last_case", 130) and c not in run.get("skip_cases", [])
-                and (not args.cases or c in args.cases)]
+                and (not args.cases or c in args.cases) and c not in args.skip]
     lesions = lits.load_lesions(run["mode"])
     rows = {t: [] for t in thresholds}
     for case in selected:
@@ -106,7 +107,7 @@ def main():
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
     tag = "_aligned" * args.aligned + "_upright" * args.upright
-    print(f"\n{args.run}{tag}: threshold | rows | dice precision recall | reported")
+    print(f"\n{args.run}{tag}: threshold | rows | dice precision recall | F-measure | reported dice precision recall")
     for r in run["reported"]:
         t = r["threshold"]
         with open(out / f"{args.run}{tag}_p{t}.csv", "w", newline="") as f:
@@ -114,7 +115,8 @@ def main():
             w.writerow(["case", "slice", "nodule_no", "dice", "precision", "recall"])
             w.writerows(rows[t])
         mean = np.array([row[3:] for row in rows[t]]).mean(0)
-        print(f"{t} | {len(rows[t])} | " + " ".join(f"{v:.4f}" for v in mean) + " | "
+        print(f"{t} | {len(rows[t])} | " + " ".join(f"{v:.4f}" for v in mean)
+              + f" | {2 * mean[1] * mean[2] / (mean[1] + mean[2]):.4f} | "
               + " ".join(f"{r[k]:.4f}" for k in ("dice", "precision", "recall")))
 
 

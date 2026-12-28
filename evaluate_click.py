@@ -103,7 +103,8 @@ def main():
         w.writerow(["case", "slice", "nodule_no", "dice", "precision", "recall"])
         w.writerows(rows)
     dice, precision, recall = np.array([r[3:] for r in rows]).mean(0)
-    print(f"{name}: {len(rows)} lesions, dice {dice:.4f}, precision {precision:.4f}, recall {recall:.4f}")
+    print(f"{name}: {len(rows)} lesions, dice {dice:.4f}, precision {precision:.4f}, recall {recall:.4f}, "
+          f"F-measure {2 * precision * recall / (precision + recall):.4f}")
 
 
 if __name__ == "__main__":

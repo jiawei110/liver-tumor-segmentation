@@ -5,6 +5,7 @@ python fusion.py develop                   compare fusions on the training cases
 python fusion.py features --lits LITS17 --test
 python fusion.py test --method NAME        train the chosen fusion on all training cases and score the test cases
 python fusion.py export                    save the final gradient boosting classifier for the website
+python fusion.py masks                     its outlines of the test lesions, for rebuild.py score
 """
 import argparse
 import itertools
@@ -183,9 +184,8 @@ class Data:
     def table(self, rows=slice(None)):
         return np.concatenate([self.pixels[rows].astype(np.float32), self.lesions[self.owner[rows]]], 1)
 
-    def masks_to_scores(self, probability, threshold):
-        """Region at the click above the threshold, scored against the whole lesion."""
-        result = np.zeros((len(self.info), 3))
+    def outlines(self, probability, threshold):
+        """Lesion number, first and last pixel, and which of these pixels are in the region at the click."""
         for i, (a, b) in enumerate(zip(self.starts[:-1], self.starts[1:])):
             rows, cols = self.places[a:b].T.astype(int)
             top, left = rows.min(), cols.min()
@@ -196,7 +196,12 @@ class Data:
             x, y = int(self.info[i, 3]) - left, int(self.info[i, 4]) - top
             if not (0 <= y < region.shape[0] and 0 <= x < region.shape[1]):
                 continue
-            chosen = at_click(region, x, y, allowed)[rows - top, cols - left]
+            yield i, a, b, at_click(region, x, y, allowed)[rows - top, cols - left]
+
+    def masks_to_scores(self, probability, threshold):
+        """Region at the click above the threshold, scored against the whole lesion."""
+        result = np.zeros((len(self.info), 3))
+        for i, a, b, chosen in self.outlines(probability, threshold):
             hit, size, total = (chosen & self.targets[a:b, 0]).sum(), chosen.sum(), self.info[i, 5]
             result[i] = 2 * hit / (size + total), hit / size if size else 0, hit / total
         return result
@@ -437,6 +442,22 @@ def export(args):
     joblib.dump({"classifier": model.model, "threshold": threshold}, BOOSTING, compress=3)
 
 
+def masks(args):
+    """One image per test lesion, as stored in LiTS17, from the published classifier."""
+    import joblib
+    saved = joblib.load(BOOSTING)
+    with zipfile.ZipFile(args.out / "test_masks.zip", "w") as archive:
+        for case in TEST:
+            data = Data(args.out / "features_test", [case])
+            probability = saved["classifier"].predict_proba(data.table())[:, 1]
+            for i, a, b, chosen in data.outlines(probability, saved["threshold"]):
+                image = np.zeros((512, 512), np.uint8)
+                image[tuple(data.places[a:b][chosen].T)] = 255
+                z, nodule = data.info[i, 1:3].astype(int)
+                png = cv2.imencode(".png", image, [cv2.IMWRITE_PNG_BILEVEL, 1, cv2.IMWRITE_PNG_COMPRESSION, 9])[1]
+                archive.writestr(f"{case}_{z}_{nodule}.png", png.tobytes())
+
+
 def test(args):
     folder = args.out / "features"
     target = Data(args.out / "features_test", TEST)
@@ -458,7 +479,7 @@ def test(args):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=["features", "develop", "test", "export"])
+    ap.add_argument("step", choices=["features", "develop", "test", "export", "masks"])
     ap.add_argument("--lits")
     ap.add_argument("--out", type=Path, default=Path("results/crossval"))
     ap.add_argument("--test", action="store_true", help="features of the test cases")

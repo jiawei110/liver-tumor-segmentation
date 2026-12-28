@@ -45,7 +45,8 @@ def train(args, folder, out):
                     "names:\n  0: tumor\n")
     if not (out / "maskrcnn_seed0.pt").exists():
         mrcnn.train(SimpleNamespace(out=out, epochs=args.maskrcnn_epochs, batch=8, lr=0.005, seed=0), folder, cases)
-    rebuild.train(SimpleNamespace(out=out, data=data, start=args.start, epochs=args.yolo_epochs, batch=20, seed=0))
+    rebuild.train(SimpleNamespace(mode="2to8", out=out, data=data, start=args.start, epochs=args.yolo_epochs, batch=20,
+                                  seed=0))
 
 
 def png(array):
