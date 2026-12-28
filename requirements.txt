@@ -1,6 +1,4 @@
-# Python 3.10 or 3.11
-tensorflow[and-cuda]==2.15.1
-segmentation-models==1.0.1
+# Enough to score the published predictions. No GPU or TensorFlow needed
 nibabel==5.4.2
 numpy==1.26.4
 opencv-python-headless==4.9.0.80

@@ -1,93 +1,98 @@
 # Liver Tumor Segmentation
 
-A graduation project by a team of four at the National University of Kaohsiung. The doctor clicks a liver tumor once in a CT scan, and the system outlines it. The outlines then become training data for a model that finds liver tumors with no manual input.
+A graduation project by a team of four at the National University of Kaohsiung. A doctor clicks a liver tumor on a CT slice, and the system outlines the tumor on that slice. The aim is to replace outlining by hand, which is slow, when preparing training data. The project also includes a model that outlines tumors without a click.
 
-![Start page of the system](images/liver-home.jpg)
+![Pipeline. One click: liver segmentation, then adaptive thresholding, click-anchored Mask R-CNN and YOLOv8 in parallel, then pixel-wise fusion. Fully automatic: liver segmentation, then YOLOv8](images/pipeline.png)
+
+*Overview of the system. The CT images are drawings, not patient data.*
 
 [Demo video](https://youtu.be/Ki3aVb2vbBc) · [Project report (Chinese)](docs/project-report.pdf) · [Poster (Chinese)](images/poster.png) · [Full details](docs/details.md)
 
 ## Main contributions
 
-- **One-click outlining.** One click on a tumor replaces outlining it by hand.
-- **Improved Mask R-CNN (click-anchored).** It proposes boxes only around the click, then merges the overlapping predictions pixel by pixel, weighted by the distance to the click. **F-measure 0.758, against 0.618 for a standard Mask R-CNN (+0.140).** The main reason is that it misses far fewer of the clicked tumors: **0.2% instead of 21.8%**.
-- **Adaptive thresholding.** Two regression models set the HU threshold for each tumor from the clicked point. **F-measure 0.710.**
-- **Pixel-wise fusion (new in 2026).** A trained model combines adaptive thresholding, the improved Mask R-CNN and YOLOv8 for every pixel. **F-measure 0.783, which is 0.026 above the improved Mask R-CNN alone.**
-- **Fully automatic model.** YOLOv8 finds the tumors without a click. **F-measure 0.617, the best of five networks** (tested on other cases, so not comparable with the scores above).
+- **Improved Mask R-CNN (click-anchored).** It searches only around the click and combines the overlapping predictions, trusting pixels near the click more. **F-measure 0.758**, against 0.618 for a standard Mask R-CNN, or 0.660 if the standard one also uses the click to choose and merge its detections.
+- **Adaptive thresholding.** Two regression models set a brightness threshold for each tumor from the clicked point. **F-measure 0.710.**
+- **Pixel-wise fusion (new in 2026).** A trained model combines adaptive thresholding, the improved Mask R-CNN and YOLOv8 for every pixel. **F-measure 0.783**, the best result with one click.
+- **Fully automatic model.** YOLOv8 outlines tumors without a click. **F-measure 0.617**, the highest of the five original networks. It was tested on other scans, so this score is not comparable with the ones above.
 
-**How it works:** the doctor clicks a tumor → the system separates the liver → the three methods each outline the tumor → the fusion merges them into one training image.
+**What is original and what is new:** the click-anchored Mask R-CNN, adaptive thresholding, a rule-based fusion and the automatic YOLOv8 come from the original project. Some of its files are lost, so in 2026 we rebuilt the one-click methods from the report and measured them again. The pixel-wise fusion and the current website were added in 2026.
 
 ## Results
 
-All scores are on the public LiTS17 dataset. **Bold rows are our main methods.**
+All scores are on the public [LiTS17 dataset](https://arxiv.org/abs/1901.04056) of liver CT scans.
 
-### New results (2026)
+- **Lesion:** one tumor on one slice. A tumor that appears on 10 slices counts as 10 lesions and needs 10 clicks.
+- **Precision:** how much of the predicted area is tumor. **Recall:** how much of the tumor is found. Both are averaged over all lesions.
+- **F-measure:** combines the average precision and recall into one score, 2PR / (P + R). 1 is perfect.
 
-The program behind the original fusion is lost. We rebuilt it from the report and then designed a better fusion. Trained on 23 cases, tested on 92 cases (9,298 lesions):
+**No model was trained on the test scans.** The labels of the test scans provide the clicked points, the liver outline and the true tumor outlines to compare with. [How the scores are computed](docs/details.md#terms-and-data)
+
+### One click (measured in 2026)
+
+Trained on 23 scans, tested on 92 other scans (9,298 lesions):
 
 | Method | Precision | Recall | F-measure |
 |---|---|---|---|
 | **Pixel-wise fusion (new)** | **0.734** | **0.840** | **0.783** |
-| **Improved Mask R-CNN (click-anchored)** | **0.753** | **0.763** | **0.758** |
-| **Fusion rule of the report, rebuilt** | **0.713** | **0.749** | **0.730** |
-| **Adaptive thresholding** | **0.658** | **0.770** | **0.710** |
+| Improved Mask R-CNN (click-anchored) | 0.753 | 0.763 | 0.758 |
+| Rule-based fusion of the original project, rebuilt | 0.713 | 0.749 | 0.730 |
+| Adaptive thresholding | 0.658 | 0.770 | 0.710 |
+| Standard Mask R-CNN, click also used to merge detections | 0.653 | 0.669 | 0.660 |
 | Standard Mask R-CNN | 0.591 | 0.647 | 0.618 |
-| U-Net, original weights, evaluation errors corrected | 0.488 | 0.671 | 0.565 |
+| U-Net | 0.488 | 0.671 | 0.565 |
 | YOLOv8 | 0.443 | 0.557 | 0.493 |
 
-The gain of the new fusion over the improved Mask R-CNN is +0.026 (95% interval +0.016 to +0.036; computed before rounding).
+- **The new fusion is 0.026 better than the improved Mask R-CNN alone** (95% confidence interval 0.016 to 0.036, computed before rounding). It was chosen by cross-validation on the training scans.
+- **The improved Mask R-CNN misses far fewer lesions: 0.2%, against 21.8% for the standard network.** Counting every outline that is almost entirely wrong (Dice overlap below 0.1), it is 3.5% against 23.7%.
+- **Small tumors gain the most.** For the smallest quarter of the lesions, the F-measure of Mask R-CNN rises from 0.280 to 0.590. [Full comparison](docs/details.md#click-anchored-and-standard-mask-r-cnn-december-2026)
 
-**Why the improved Mask R-CNN is better.** A standard Mask R-CNN does not know where the doctor clicked, so it searches the whole image and often finds nothing at that point.
+### Fully automatic (original networks)
 
-| | Standard | **Improved** |
-|---|---|---|
-| Clicked tumors missed | 21.8% | **0.2%** |
-| F-measure, smallest quarter of the tumors (up to 95 pixels) | 0.280 | **0.590** |
-| F-measure, largest quarter (over 1,041 pixels) | 0.782 | **0.793** |
+Trained on about 80% of the scans, tested on 23 others (7,598 lesions). [Errors in the original evaluation](docs/details.md#errors-in-the-original-evaluation) are corrected:
 
-- **Fewer missed tumors explain 96% of the gain** in average Dice.
-- **Small tumors gain the most:** the smallest quarter accounts for 62% of the gain.
-- When both networks find the tumor, they outline it about equally well (F-measure 0.790 and 0.795).
+| Network | Precision | Recall | F-measure |
+|---|---|---|---|
+| **YOLOv8** | **0.570** | **0.673** | **0.617** |
+| U-Net | 0.549 | 0.643 | 0.592 |
+| ResUNet | 0.527 | 0.660 | 0.586 |
+| SE-ResNet152 U-Net | 0.535 | 0.608 | 0.569 |
+| UNet++ | 0.507 | 0.534 | 0.520 |
 
-[Full comparison](docs/details.md#click-anchored-and-standard-mask-r-cnn-december-2026)
-
-Notes on all scores of this section:
-
-- The clicked point and the liver outline come from the dataset labels.
-- The test cases were never used to train the models. The new fusion and its settings were chosen by cross-validation on the training cases only.
-
-### Original results (project report)
-
-| Setting | Method | Precision | Recall | F-measure |
-|---|---|---|---|---|
-| One click, about 20% of the cases for training | **Fusion of the three methods** | **0.711** | **0.742** | **0.726** |
-| | U-Net | 0.463 | 0.650 | 0.540 |
-| Fully automatic, about 80% of the cases for training | **YOLOv8** | **0.570** | **0.673** | **0.617** |
-
-The original fusion score cannot be checked, because its files are lost. We also found [four errors in the original evaluation](docs/details.md#four-errors-in-the-original-evaluation). The table shows the scores as reported.
-
-**YOLOv8 is the best network for the fully automatic setting, also after correcting these errors.** Tested on 23 cases (7,598 lesions):
-
-| Network | Precision | Recall | F-measure | YOLOv8 is ahead by (95% interval) |
-|---|---|---|---|---|
-| **YOLOv8** | **0.570** | **0.673** | **0.617** | |
-| U-Net | 0.549 | 0.643 | 0.592 | +0.026 (+0.007 to +0.047) |
-| ResUNet | 0.527 | 0.660 | 0.586 | +0.032 (+0.012 to +0.069) |
-| SE-ResNet152 U-Net | 0.535 | 0.608 | 0.569 | +0.049 (+0.018 to +0.102) |
-| UNet++ | 0.507 | 0.534 | 0.520 | +0.098 (+0.059 to +0.164) |
-
-The YOLOv8 scores come from the saved predictions of the original network, whose weights are lost. The replacement weights from 2026 [score lower (0.582)](docs/details.md#website-december-2026).
+**YOLOv8 is ahead of all four other networks,** by 0.026 to 0.098. None of the 95% confidence intervals includes 0. [Full comparison](docs/details.md#original-results-from-the-report)
 
 ## Try it
 
-With Python 3.10 or 3.11 and the LiTS17 training cases, this scores the rebuilt methods without any training:
+**Website.** A basic version, made in 2026, outlines a tumor with one click, looks for tumors automatically and saves the result. It finds the liver itself from the CT scan ([Dice 0.951 per scan](docs/details.md#liver-network-december-2026)). It needs an NVIDIA GPU, its interface is in Chinese, and it is for research only. [How to run it](docs/details.md#website-december-2026)
+
+**Scores.** You can check the scores of the rebuilt methods from their saved predictions, without a GPU, TensorFlow or any training. You need Python 3.10 to 3.12.
+
+1. Download the [LiTS17 training scans](https://academictorrents.com/details/27772adef6f563a1ecc0ae19a528b956e6c803ce) (17 GB, about 50 GB unpacked). The dataset is not part of this repository and has its own license (CC BY-NC-ND 4.0).
+2. Unpack `volume-N.nii` and `segmentation-N.nii` into one folder. For a first check, scan 1 is enough.
+3. Install four packages (about 400 MB) and score scan 1. This takes a few seconds:
 
 ```
 pip install -r requirements.txt
-python rebuild.py score --lits /path/to/LITS17
+python rebuild.py score --lits /path/to/LITS17 --cases 1
 ```
 
-**Website.** A new basic version outlines a tumor with one click, finds tumors automatically and saves the mask. It finds the liver itself from the CT scan ([whole-scan Dice 0.951](docs/details.md#liver-network-december-2026)). It needs an NVIDIA GPU and is for research only. [How to run it](docs/details.md#website-december-2026)
+The output should start like this. The columns are Dice, precision, recall and F-measure:
+
+```
+38 lesions; dice, precision, recall, F of the averages
+adaptive_original_coefficients: 0.6772 0.6667 0.8578 0.7503
+adaptive: 0.6757 0.6684 0.8557 0.7506
+```
+
+Leave out `--cases 1` to score all 92 test scans, which takes a few minutes.
 
 - Weights: [rebuilt in 2026](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-rebuild-2026) (YOLOv8, the improved Mask R-CNN and the networks of the website) and [original](https://github.com/jiawei110/liver-tumor-segmentation/releases/tag/weights-v1) (U-Net family)
 - [All steps to reproduce the scores](docs/details.md#reproduce-the-scores), including the new fusion
 - [What each file does](docs/details.md#files)
+
+## Limitations
+
+- **The scores use help from the labels.** The click is the exact center of the tumor, and the liver outline is the true one. When the website finds the liver itself, the F-measure of the fusion is 0.764 instead of 0.783. Clicks away from the center were not tested.
+- **Very small tumors remain difficult.** For 3.4% of the lesions, the outline of the fusion is almost entirely wrong (Dice below 0.1).
+- **The original YOLOv8 weights are lost.** Its score of 0.617 comes from its saved predictions. The published replacement, trained again in 2026, scores 0.582, below U-Net and ResUNet.
+- **Training on the outlines is not tested yet.** The outlines are meant to become training data for the automatic model, but we have not measured how well that works.
+- **One dataset and one training run per network.** We have not tested other hospitals or scanners, or how much the scores change between training runs.

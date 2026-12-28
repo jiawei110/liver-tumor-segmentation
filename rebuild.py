@@ -180,9 +180,10 @@ def score(args):
     job = partial(score_case, root=args.lits, labels_zip=built(args, f"yolo_seed{args.seed}.zip"),
                   masks_zip=built(args, f"maskrcnn_seed{args.seed}.zip"), model=model)
     with ProcessPoolExecutor(args.workers) as pool:
-        rows = [r for part in pool.map(job, TEST) for r in part]
+        rows = [r for part in pool.map(job, args.cases or TEST) for r in part]
     methods = ["adaptive_original_coefficients", "adaptive", "yolo", "maskrcnn", "fusion"]
-    with open(args.out / f"scores_seed{args.seed}.csv", "w", newline="") as f:
+    part = "_part" if args.cases else ""
+    with open(args.out / f"scores_seed{args.seed}{part}.csv", "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["case", "slice", "nodule_no", "pixels", "adaptive_pixels", "source"]
                    + [f"{m}_{k}" for m in methods for k in ("dice", "precision", "recall")])
@@ -209,6 +210,7 @@ def main():
     ap.add_argument("--batch", type=int, default=20)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument("--workers", type=int, default=4)
+    ap.add_argument("--cases", type=int, nargs="*", choices=TEST, metavar="N", help="score only these test cases (for a quick check)")
     args = ap.parse_args()
     if args.mode == "8to2" and args.step not in ("train", "predict"):
         ap.error("--mode 8to2 is for train and predict; score it with evaluate_click.py --labels")
