@@ -71,9 +71,9 @@ def main():
     ap.add_argument("--weights", required=True, help="folder with RUN.h5 files, or the one the paths in data/runs.json start from")
     ap.add_argument("--run", required=True, choices=sorted(runs))
     ap.add_argument("--aligned", action="store_true",
-                    help="use the ground-truth slice and orientation as network input (see README)")
+                    help="use the ground-truth slice and orientation as network input (see docs/details.md)")
     ap.add_argument("--upright", action="store_true",
-                    help="turn the scans of cases 0-52 and 68-82 like the others before prediction (see README)")
+                    help="turn the scans of cases 0-52 and 68-82 like the others before prediction (see docs/details.md)")
     ap.add_argument("--cases", type=int, nargs="*", help="only these cases (for a quick check)")
     ap.add_argument("--batch", type=int, default=8)
     ap.add_argument("--out", default="results", help="folder for the per-lesion csv files")

@@ -85,7 +85,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--lits", required=True, help="folder with volume-N.nii and segmentation-N.nii")
     ap.add_argument("--method", required=True, choices=["adaptive", "yolo"])
-    ap.add_argument("--fixed", action="store_true", help="adaptive only: use the true HU values (see README)")
+    ap.add_argument("--fixed", action="store_true", help="adaptive only: use the true HU values (see docs/details.md)")
     ap.add_argument("--labels", default=LABELS, help="yolo only: another file of predictions, made by rebuild.py predict")
     ap.add_argument("--workers", type=int, default=4)
     ap.add_argument("--out", default="results")
